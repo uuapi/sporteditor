@@ -2,6 +2,14 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v1.0.1] — 源码来源说明与致谢
+
+### 变更
+- **来源说明**：README 新增「源码来源」章节，新增 [docs/provenance.md](docs/provenance.md)，明确本项目源码来源于 yuchoi 的同名仓库 [YiuChoi/SportEditor](https://github.com/YiuChoi/SportEditor)（作者蔡小木，2016，Java + Xposed API 82，`name.caiyao.sporteditor`）；同步更新 `NOTICE` 与 `CONTRIBUTING.md`。
+- **界面署名**：外观 → 关于新增「源码来源」行，可直接跳转上游仓库（`YiuChoi/SportEditor · 原作者 蔡小木（2016）`）。
+- **构建**：`.github/workflows/release.yml` 改为从 `module.prop` 读取 `versionCode`，使 APK 内 `BuildConfig`、`module.prop`、`update.json` 三处版本号一致。
+- 版本号 1.0.0(1) → 1.0.1(2)，`module.prop` 与 `update.json` 同步。
+
 ## [v1.0.0] — 首次发布
 
 ### 新增

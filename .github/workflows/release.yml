@@ -33,8 +33,16 @@ jobs:
         run: |
           tag="${{ github.event.inputs.tag || github.ref_name }}"
           name="${tag#v}"
-          # Monotonic versionCode: commit count keeps local and CI builds increasing.
-          code="$(git rev-list --count HEAD)"
+          # versionCode / version come from module.prop so the APK, module.prop and
+          # update.json always agree; fail if the tag does not match module.prop.
+          prop="app/src/main/resources/META-INF/xposed/module.prop"
+          code="$(grep -E '^versionCode=' "$prop" | head -1 | cut -d= -f2 | tr -d '[:space:]')"
+          prop_name="$(grep -E '^version=' "$prop" | head -1 | cut -d= -f2 | tr -d '[:space:]')"
+          test -n "$code"
+          if [ "$prop_name" != "$name" ]; then
+            echo "::error::module.prop version ($prop_name) does not match tag ($name)"
+            exit 1
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"

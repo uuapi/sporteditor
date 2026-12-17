@@ -169,6 +169,14 @@ fun AppearanceScreen(
                 )
                 RowDivider()
                 SettingsActionRow(
+                    icon = R.drawable.ic_nav_apps,
+                    title = "源码来源",
+                    summary = "YiuChoi/SportEditor · 原作者 蔡小木（2016）",
+                    trailingIcon = R.drawable.ic_chevron_right,
+                    onClick = { openUrl(context, "https://github.com/YiuChoi/SportEditor") },
+                )
+                RowDivider()
+                SettingsActionRow(
                     icon = R.drawable.ic_code,
                     title = "组件来源",
                     summary = "COUI-Kit 17.0.1 · Miuix 0.9.4 · uikit 0.5.3",

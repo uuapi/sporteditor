@@ -12,7 +12,7 @@ body:
     attributes:
       label: 模块版本
       description: 设置页「关于 → 版本与许可」里的版本号，或 APK 文件名
-      placeholder: "1.0.0 (1)"
+      placeholder: "1.0.1 (2)"
     validations:
       required: true
   - type: input

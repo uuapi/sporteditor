@@ -14,6 +14,32 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 -------------------------------------------------------------------------------
 
+Upstream source / 源码来源
+--------------------------
+
+SportEditor is a modernized re-creation based on the source code and design of the
+same-named repository by yuchoi (YiuChoi):
+
+    SportEditor 运动修改器
+    https://github.com/YiuChoi/SportEditor
+    Author: 蔡小木 (YiuChoi), created 2016-02-16
+    Original stack: Java, Xposed API 82, applicationId name.caiyao.sporteditor
+
+The original repository did not ship a LICENSE file. Credit for the original hook
+concepts, target application list and parameter model (m / max / is_auto / is_on /
+end_time) belongs to its author. If the original author objects to this reuse or
+attribution, please open an issue and we will adjust the credit or remove the
+derived parts.
+
+Changes made in this repository:
+  - package / applicationId renamed to io.github.uuapi.sporteditor
+  - rewritten in Kotlin against libxposed API 102 (LSPosed)
+  - new Jetpack Compose UI built with COUI and Miuix native components via uuapi/uikit
+  - configuration moved to SharedPreferences + libxposed remote preferences
+  - StepEngine extracted as pure, unit-tested logic; hook code hardened (fail-open)
+
+-------------------------------------------------------------------------------
+
 Third-party components
 ----------------------
 
@@ -41,5 +67,5 @@ apply to their code and assets:
   - Material Symbols icons (Apache-2.0), copied from the uikit sample app
   - JUnit 4 — EPL-1.0 (test only)
 
-The hook strategies and the settings data model are a clean-room reimplementation
-inspired by the behaviour of "运动修改器 2.5.1" (name.caiyao.sporteditor).
+The hook strategies and the settings data model are derived from YiuChoi/SportEditor
+and cross-checked against the behaviour of "运动修改器 2.5.1" (name.caiyao.sporteditor).

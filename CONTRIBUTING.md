@@ -42,9 +42,10 @@ fix(ui): keep app detail draft after skin switch
 docs: expand hook protocol notes
 ```
 
-## 许可
+## 许可与来源
 
-提交贡献即表示你同意以 **GPL-3.0** 许可发布该贡献。
+- 本项目源码来源于 yuchoi 的同名仓库 [YiuChoi/SportEditor](https://github.com/YiuChoi/SportEditor)（作者蔡小木，2016），详见 [docs/provenance.md](docs/provenance.md)。
+- 提交贡献即表示你同意以 **GPL-3.0** 许可发布该贡献；请勿移除 README / NOTICE / 界面中已有的上游署名。
 
 ## 范围声明
 

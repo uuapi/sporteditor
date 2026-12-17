@@ -11,6 +11,29 @@
 
 ---
 
+## 源码来源
+
+**本项目源码来源于 yuchoi 的同名仓库：[YiuChoi/SportEditor](https://github.com/YiuChoi/SportEditor)**（「SportEditor 运动修改器」，作者蔡小木，2016-02-16 创建，Java + Xposed API 82，`applicationId` 同为 `name.caiyao.sporteditor`）。
+
+本仓库是在原项目源码与设计之上的现代化复刻，对应关系如下：
+
+| 维度 | 原仓库 `YiuChoi/SportEditor` | 本仓库 `uuapi/sporteditor` |
+| --- | --- | --- |
+| 包名 | `name.caiyao.sporteditor` | `io.github.uuapi.sporteditor` |
+| 框架 | Xposed API 82（`de.robv.android.xposed`） | LSPosed libxposed API 102（`io.github.libxposed`） |
+| 语言 / 界面 | Java + AppCompat | Kotlin + Jetpack Compose（COUI / Miuix，来自 `uuapi/uikit`） |
+| 配置同步 | Xposed 传统偏好与广播 | 本地 `SharedPreferences` + libxposed remote preferences（`XposedServiceHelper`） |
+| 目标与策略 | 传感器 `dispatchSensorEvent` Hook、加速度计 / 计步器改写、微信计步文件、支付宝计步 SDK | 沿用同一思路与 29 个目标应用，拆分为 `SENSOR` / `SENSOR_LISTENER` / `WECHAT` / `ALIPAY` 四类策略 |
+| 参数模型 | `m` / `max` / `is_auto` / `is_on` / `end_time` | `StepConfig(m, max, auto, enabled, endHour)`，语义一致并做归一化 |
+
+补充说明：
+
+- 除原仓库源码外，本仓库还参考了「运动修改器 2.5.1」发布版 APK 的静态分析结果（详见 `rea_work/运动修改器_2.5.1_APK分析报告.md`），用于补全目标应用清单与配置语义。
+- **许可提示**：原仓库 `YiuChoi/SportEditor` **未随附 LICENSE 文件**。本仓库对上游作者蔡小木及原项目致以感谢；本仓库新增的 Kotlin / Compose 代码、文档与工程配置按 **GPL-3.0** 发布（同时受 `uuapi/uikit` 的 GPL-3.0 依赖约束）。若原作者对复用或署名方式有异议，请通过 Issues 联系，我们会及时调整署名或移除相关衍生内容。
+- 更详细的来源梳理、保留内容与重写内容见 [docs/provenance.md](docs/provenance.md)。
+
+---
+
 ## 功能
 
 | 能力 | 说明 |
@@ -155,7 +178,7 @@ Release 签名（可选）：通过环境变量或 `local.properties` 提供，�
 
 未配置时 Release 包回退为 debug 签名并打印警告，仅用于本地验证。
 
-版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `1 / 1.0.0`。
+版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `2 / 1.0.1`（与 `module.prop` 一致）。
 
 ### 远程偏好键
 
@@ -216,6 +239,10 @@ sporteditor/
 
 ## 许可与致谢
 
-本项目以 **GPL-3.0** 发布。界面层依赖的 [uuapi/uikit](https://github.com/uuapi/uikit)（GPL-3.0）、COUI-Kit（MPL-2.0）、Miuix（Apache-2.0）等第三方组件许可见 [NOTICE](NOTICE)。
+- **源码来源**：[YiuChoi/SportEditor](https://github.com/YiuChoi/SportEditor)（原作者蔡小木，2016）——本项目的 Hook 思路、目标应用与参数模型源于该同名仓库，原仓库未附 LICENSE 文件，详见上方「源码来源」与 [docs/provenance.md](docs/provenance.md)。
+- **界面组件**：[uuapi/uikit](https://github.com/uuapi/uikit)（GPL-3.0）及其使用的 COUI-Kit（MPL-2.0）、Miuix（Apache-2.0）、MaterialKolor（Apache-2.0）等。
+- **运行框架**：LSPosed / libxposed API 102（Apache-2.0）。
+
+本项目新增代码与文档以 **GPL-3.0** 发布，第三方组件许可与完整归属见 [NOTICE](NOTICE)。
 
 > 本项目仅供学习 Xposed / LSPosed Hook 技术与 Compose 多设计体系集成，请勿用于违反目标应用服务条款、绕过付费或保险理赔等场景。
