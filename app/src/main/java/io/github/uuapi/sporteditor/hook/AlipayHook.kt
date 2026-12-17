@@ -2,9 +2,9 @@ package io.github.uuapi.sporteditor.hook
 
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.uuapi.sporteditor.core.StepConfig
 import io.github.uuapi.sporteditor.core.StepEngine
 import io.github.uuapi.sporteditor.module.ModuleLog
-import io.github.uuapi.sporteditor.module.RemoteConfig
 import io.github.uuapi.sporteditor.target.TargetApp
 import java.util.Calendar
 
@@ -22,7 +22,12 @@ object AlipayHook {
     private const val PEDOMETER_AGENT = "com.alibaba.health.pedometer.core.datasource.PedometerAgent"
     private const val ACTIVE_FROM_HOUR = 6
 
-    fun install(module: XposedModule, classLoader: ClassLoader, target: TargetApp) {
+    fun install(
+        module: XposedModule,
+        classLoader: ClassLoader,
+        target: TargetApp,
+        configProvider: () -> StepConfig,
+    ) {
         val packageName = target.packageName
 
         val dailyCount = runCatching {
@@ -31,9 +36,10 @@ object AlipayHook {
         if (dailyCount != null) {
             module.hook(dailyCount)
                 .setPriority(XposedInterface.PRIORITY_DEFAULT)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
                     val value = chain.getArg(0) as? Int
-                    val config = RemoteConfig.forPackage(packageName)
+                    val config = configProvider()
                     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
                     if (value != null && shouldRaise(value, config, hour)) {
                         chain.proceed(arrayOf<Any?>(config.max))
@@ -52,9 +58,10 @@ object AlipayHook {
         if (readDailyStep != null) {
             module.hook(readDailyStep)
                 .setPriority(XposedInterface.PRIORITY_DEFAULT)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
                     val result = chain.proceed()
-                    val config = RemoteConfig.forPackage(packageName)
+                    val config = configProvider()
                     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
                     if (result is Int && shouldRaise(result, config, hour)) config.max else result
                 }
@@ -64,6 +71,6 @@ object AlipayHook {
         }
     }
 
-    private fun shouldRaise(value: Int, config: io.github.uuapi.sporteditor.core.StepConfig, hour: Int): Boolean =
+    private fun shouldRaise(value: Int, config: StepConfig, hour: Int): Boolean =
         hour >= ACTIVE_FROM_HOUR && StepEngine.isActive(config, hour) && value < config.max
 }

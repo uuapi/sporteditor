@@ -67,21 +67,9 @@ class SettingsRepository(context: Context) {
 
     fun clearOverride(packageName: String) {
         val prefix = ConfigKeys.prefixFor(packageName)
-        local.edit()
-            .remove(ConfigKeys.m(prefix))
-            .remove(ConfigKeys.max(prefix))
-            .remove(ConfigKeys.auto(prefix))
-            .remove(ConfigKeys.on(prefix))
-            .remove(ConfigKeys.end(prefix))
-            .apply()
+        ConfigCodec.remove(local.edit(), prefix).apply()
         runCatching {
-            remote?.edit()
-                ?.remove(ConfigKeys.m(prefix))
-                ?.remove(ConfigKeys.max(prefix))
-                ?.remove(ConfigKeys.auto(prefix))
-                ?.remove(ConfigKeys.on(prefix))
-                ?.remove(ConfigKeys.end(prefix))
-                ?.apply()
+            remote?.edit()?.let { editor -> ConfigCodec.remove(editor, prefix).apply() }
         }
     }
 

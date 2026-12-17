@@ -81,3 +81,23 @@ io.github.uuapi.sporteditor
 - `revision: Int` 是简单的失效标记：设置写入后 `revision++`，依赖它的 `remember(revision)` 重新读取 `SettingsRepository`。
 - 应用详情页使用 `BackHandler` 接管系统返回键；`draft` 状态以 `(packageName, revision)` 为 key，保存后自动从仓库重读。
 - 外观持久化只接受 `UiStyle.COUI` / `UiStyle.MIUIX`，旧数据或非法值回退到 COUI。
+
+## 6. v1.1.0 新增组件（T1–T8）
+
+| 文件 | 职责 |
+| --- | --- |
+| `core/StepModes.kt` | `StepMode`（multiply/add/auto/replace）、`DeliveryMode`（rewrite/replace）、`SimulateMode`（off/imu/full） |
+| `core/StepEngine.kt` | 新增 `DailyStepState` + `transformDaily`（每日预算、抖动、跨天连续、重启重基准）；旧 `nextStep` 保留兼容 |
+| `core/ConfigKeys.kt` / `ConfigCodec.kt` | 新增 `mode / delivery / dailyLimit / jitter / cadence / simulate` 键，`remove()` 清理整组前缀 |
+| `core/HandleTypeMap.kt` | 纯 Kotlin 的 handle → sensor type 映射表 |
+| `core/ImuSynth.kt` | 纯函数合成加速度计 / 陀螺仪 / 旋转矢量 |
+| `hook/SensorRegistry.kt` | Hook `registerListener*` / `unregisterListener*`，`getHandle()`、`mHandleToSensor`、`mSensorsEvents` 三级解析 |
+| `hook/SensorDelivery.kt` | listener 注册表 + `SensorEvent(int)` 合成事件 + Handler 投递 + 步频定时器 |
+| `hook/SensorHooks.kt` | 按 `delivery` 分流：rewrite 走 `transformDaily`；replace 阻断真实事件；接入 registry / delivery / 虚拟传感器 |
+| `hook/DailyStateStore.kt` | 目标应用私有偏好持久化每日状态（schema 3） |
+| `hook/VirtualSensorProvider.kt` | `getDefaultSensor` / `getSensorList` 返回 mock `Sensor` |
+| `hook/target/*.kt` | 悦动圈 / 微信 / 华为 / OPPO 专属 Hook 与 `TargetHooks` 分派 |
+| `module/TargetContext.kt` | Hook `Application.attach(Context)` 捕获目标 Context（兜底 `ActivityThread.currentApplication()`） |
+| `module/RemoteConfig.kt` | 远程偏好 + `TmpConfigSource`（`/data/local/tmp/sporteditor_config.json`，2s TTL） |
+| `module/SportEditorModule.kt` | `onPackageReady` 入口、`PROP_CAP_REMOTE` 检测、热重载保存 handle 映射 |
+| `health/HealthConnectWriter.kt` | `StepsRecord` 先删后插、1,000,000 步分片、记录 id 持久化 |

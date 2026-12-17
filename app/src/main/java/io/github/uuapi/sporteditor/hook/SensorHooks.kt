@@ -1,193 +1,147 @@
 package io.github.uuapi.sporteditor.hook
 
 import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.util.SparseArray
+import android.os.SystemClock
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.uuapi.sporteditor.core.DeliveryMode
+import io.github.uuapi.sporteditor.core.StepConfig
 import io.github.uuapi.sporteditor.core.StepEngine
 import io.github.uuapi.sporteditor.module.ModuleLog
-import io.github.uuapi.sporteditor.module.RemoteConfig
 import io.github.uuapi.sporteditor.target.TargetApp
 import java.lang.reflect.Field
+import java.time.LocalDate
 import java.util.Calendar
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Step editing through the framework sensor queue.
+ * Step editing through the framework sensor queue (T1 + T2 + T3 + T5).
  *
- * Two entry points are used:
- *  - `SystemSensorManager$SensorEventQueue.dispatchSensorEvent(int, float[], int, long)`:
- *    mutate the value array just before the app receives the event. This is the generic chain
- *    used for almost every target.
- *  - `SensorManager.registerListener(SensorEventListener, Sensor, int)`: swap the listener for
- *    a wrapper when the app listens to STEP_COUNTER / STEP_DETECTOR directly.
+ * Modes (per target):
+ *  - `REWRITE`: keep real sensor events, rewrite the step value with the daily-budget transformer;
+ *  - `REPLACE`: suppress real step events in `dispatchSensorEvent` and let [StepDelivery] feed
+ *    synthetic events (with optional synthetic IMU) to every registered listener.
  *
- * A daemon injector can additionally call `dispatchSensorEvent` every 100 ms with synthetic
- * step values so pedometers keep counting while the device is stationary.
+ * The handle → sensor type resolution goes through [SensorRegistry] (registration hook first,
+ * `mHandleToSensor` and `mSensorsEvents` as fallbacks).
  */
 object SensorHooks {
     private const val SCOPE = "SensorHooks"
     private const val QUEUE_CLASS = "android.hardware.SystemSensorManager\$SensorEventQueue"
     private const val EVENTS_FIELD = "mSensorsEvents"
-    private const val SYNTHETIC_HANDLE = 5
-    private const val INJECT_INTERVAL_MS = 100L
 
-    /** State shared between the dispatch hook and the synthetic injector of one target. */
-    private class StepState {
-        @Volatile
-        var queue: Any? = null
-        var stepCounter: Int = 0
-        var accelTick: Int = 0
-        var syntheticTick: Int = 0
+    /** Restored on libxposed hot reload: handle mapping survives, listener objects cannot. */
+    @Volatile
+    private var lastRegistry: SensorRegistry? = null
+
+    fun exportHandleTypes(): Map<Int, Int> = lastRegistry?.snapshot() ?: emptyMap()
+
+    fun importHandleTypes(snapshot: Map<Int, Int>) {
+        runCatching { lastRegistry?.restore(snapshot) }
     }
 
-    fun installDispatch(module: XposedModule, classLoader: ClassLoader, target: TargetApp, synthetic: Boolean) {
+    fun install(
+        module: XposedModule,
+        classLoader: ClassLoader,
+        target: TargetApp,
+        configProvider: () -> StepConfig,
+    ) {
+        val packageName = target.packageName
+        val registry = SensorRegistry(packageName)
+        lastRegistry = registry
+        val delivery = StepDelivery(packageName, configProvider)
+        val store = DailyStateStore(packageName)
+
+        installDispatch(module, classLoader, packageName, configProvider, store, registry, delivery)
+        registry.install(module, classLoader, delivery)
+        VirtualSensorProvider.install(module, classLoader, configProvider)
+    }
+
+    private fun installDispatch(
+        module: XposedModule,
+        classLoader: ClassLoader,
+        packageName: String,
+        configProvider: () -> StepConfig,
+        store: DailyStateStore,
+        registry: SensorRegistry,
+        delivery: StepDelivery,
+    ) {
         val queueClass = runCatching { Class.forName(QUEUE_CLASS, false, classLoader) }.getOrNull()
         if (queueClass == null) {
-            ModuleLog.w(SCOPE, "${target.packageName}: $QUEUE_CLASS not found")
+            ModuleLog.w(SCOPE, "$packageName: $QUEUE_CLASS not found")
             return
         }
-        val dispatch = runCatching {
-            queueClass.getDeclaredMethod(
-                "dispatchSensorEvent",
-                Int::class.javaPrimitiveType,
-                FloatArray::class.java,
-                Int::class.javaPrimitiveType,
-                Long::class.javaPrimitiveType,
-            )
+        val dispatchMethods = runCatching {
+            queueClass.declaredMethods.filter {
+                it.name == "dispatchSensorEvent" &&
+                    it.parameterTypes.size == 4 &&
+                    it.parameterTypes[1] == FloatArray::class.java
+            }
+        }.getOrDefault(emptyList())
+        val eventsField: Field? = runCatching {
+            queueClass.getDeclaredField(EVENTS_FIELD).apply { isAccessible = true }
         }.getOrNull()
-        val eventsField = runCatching { queueClass.getDeclaredField(EVENTS_FIELD).apply { isAccessible = true } }.getOrNull()
-        if (dispatch == null || eventsField == null) {
-            ModuleLog.w(SCOPE, "${target.packageName}: dispatchSensorEvent/$EVENTS_FIELD unavailable")
+        if (dispatchMethods.isEmpty()) {
+            ModuleLog.w(SCOPE, "$packageName: dispatchSensorEvent unavailable")
             return
         }
 
-        val state = StepState()
-        module.hook(dispatch)
-            .setPriority(XposedInterface.PRIORITY_DEFAULT)
-            .intercept { chain ->
-                runCatching { onDispatch(chain, eventsField, target.packageName, state) }
-                    .onFailure { ModuleLog.w(SCOPE, "${target.packageName}: dispatch hook failed", it) }
-                chain.proceed()
-            }
-        ModuleLog.i(SCOPE, "${target.packageName}: dispatchSensorEvent hooked")
+        val states = ConcurrentHashMap<Int, StepEngine.DailyStepState>()
+        val saved = ConcurrentHashMap<Int, Boolean>()
 
-        if (synthetic) startInjector(dispatch, target.packageName, state)
+        for (method in dispatchMethods) {
+            runCatching {
+                module.hook(method)
+                    .setPriority(XposedInterface.PRIORITY_DEFAULT)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        var suppress = false
+                        runCatching {
+                            val handle = chain.getArg(0) as? Int ?: return@runCatching
+                            val values = chain.getArg(1) as? FloatArray ?: return@runCatching
+                            if (values.isEmpty()) return@runCatching
+
+                            val type = registry.typeOf(handle, chain.thisObject, eventsField)
+                            if (type != Sensor.TYPE_STEP_COUNTER && type != Sensor.TYPE_STEP_DETECTOR) {
+                                return@runCatching
+                            }
+                            val cfg = configProvider()
+                            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+
+                            if (cfg.delivery == DeliveryMode.REPLACE) {
+                                // Own the stream: block the real step event, remember the hardware counter.
+                                suppress = true
+                                if (type == Sensor.TYPE_STEP_COUNTER) delivery.observeHardwareCounter(values[0])
+                                return@runCatching
+                            }
+
+                            if (!StepEngine.isActive(cfg, hour)) return@runCatching
+                            val incremental = type == Sensor.TYPE_STEP_DETECTOR
+                            val previous = states[type] ?: store.load(type)?.also { states[type] = it }
+                            val result = StepEngine.transformDaily(
+                                raw = values[0],
+                                config = cfg,
+                                previous = previous,
+                                epochDay = LocalDate.now().toEpochDay(),
+                                elapsedRealtime = SystemClock.elapsedRealtime(),
+                                hour = hour,
+                                incremental = incremental,
+                                seed = "$packageName.$type",
+                            )
+                            values[0] = result.value
+                            states[type] = result.state
+                            if (saved.putIfAbsent(type, true) == null || shouldPersist(result.state, previous)) {
+                                store.save(type, result.state)
+                            }
+                        }.onFailure { ModuleLog.w(SCOPE, "$packageName: dispatch hook failed", it) }
+                        if (suppress) null else chain.proceed()
+                    }
+            }.onFailure { ModuleLog.w(SCOPE, "$packageName: failed to hook ${method.name}", it) }
+        }
+        ModuleLog.i(SCOPE, "$packageName: dispatchSensorEvent hooks=${dispatchMethods.size}")
     }
 
-    private fun onDispatch(
-        chain: XposedInterface.Chain,
-        eventsField: Field,
-        packageName: String,
-        state: StepState,
-    ) {
-        val handle = chain.getArg(0) as? Int ?: return
-        val values = chain.getArg(1) as? FloatArray ?: return
-        val events = runCatching { eventsField.get(chain.thisObject) as? SparseArray<*> }.getOrNull() ?: return
-        val sensor = (events.get(handle) as? SensorEvent)?.sensor ?: return
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val config = RemoteConfig.forPackage(packageName)
-        if (!StepEngine.isActive(config, hour)) return
-
-        when (sensor.type) {
-            Sensor.TYPE_ACCELEROMETER -> {
-                state.queue = chain.thisObject
-                state.accelTick++
-                StepEngine.applyAccel(values, state.accelTick)
-            }
-            Sensor.TYPE_STEP_COUNTER, Sensor.TYPE_STEP_DETECTOR -> {
-                val result = StepEngine.nextStep(values[0], config, state.stepCounter, hour)
-                values[0] = result.value
-                state.stepCounter = result.counter
-            }
-        }
-    }
-
-    /** Injects synthetic step events into the queue captured from the first accelerometer event. */
-    private fun startInjector(dispatch: java.lang.reflect.Method, packageName: String, state: StepState) {
-        Thread({
-            while (!Thread.currentThread().isInterrupted) {
-                try {
-                    Thread.sleep(INJECT_INTERVAL_MS)
-                } catch (_: InterruptedException) {
-                    break
-                }
-                runCatching {
-                    val queue = state.queue ?: return@runCatching
-                    val config = RemoteConfig.forPackage(packageName)
-                    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-                    if (!StepEngine.isActive(config, hour) || !config.auto) return@runCatching
-                    state.syntheticTick++
-                    if (state.syntheticTick > config.max) state.syntheticTick = 0
-                    dispatch.invoke(
-                        queue,
-                        SYNTHETIC_HANDLE,
-                        floatArrayOf(state.syntheticTick.toFloat(), 0f, 0f),
-                        3,
-                        System.currentTimeMillis(),
-                    )
-                }
-            }
-        }, "SportEditor-Injector").apply {
-            isDaemon = true
-            start()
-        }
-    }
-
-    /** Replaces the listener passed to SensorManager.registerListener for step sensors. */
-    fun installRegisterListener(module: XposedModule, classLoader: ClassLoader, target: TargetApp) {
-        val sensorManager = runCatching { Class.forName("android.hardware.SensorManager", false, classLoader) }.getOrNull()
-        val register = runCatching {
-            sensorManager?.getDeclaredMethod(
-                "registerListener",
-                SensorEventListener::class.java,
-                Sensor::class.java,
-                Int::class.javaPrimitiveType,
-            )
-        }.getOrNull()
-        if (register == null) {
-            ModuleLog.w(SCOPE, "${target.packageName}: registerListener unavailable")
-            return
-        }
-        module.hook(register)
-            .setPriority(XposedInterface.PRIORITY_DEFAULT)
-            .intercept { chain ->
-                val listener = chain.getArg(0) as? SensorEventListener
-                val sensor = chain.getArg(1) as? Sensor
-                if (listener != null && sensor != null &&
-                    (sensor.type == Sensor.TYPE_STEP_COUNTER || sensor.type == Sensor.TYPE_STEP_DETECTOR)
-                ) {
-                    val wrapped = StepListenerWrapper(listener, target.packageName)
-                    chain.proceed(arrayOf<Any?>(wrapped, sensor, chain.getArg(2)))
-                } else {
-                    chain.proceed()
-                }
-            }
-        ModuleLog.i(SCOPE, "${target.packageName}: registerListener hooked")
-    }
-
-    private class StepListenerWrapper(
-        private val delegate: SensorEventListener,
-        private val packageName: String,
-    ) : SensorEventListener {
-        private var counter = 0
-
-        override fun onSensorChanged(event: SensorEvent?) {
-            if (event != null && event.values.isNotEmpty()) {
-                runCatching {
-                    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-                    val config = RemoteConfig.forPackage(packageName)
-                    val result = StepEngine.nextStep(event.values[0], config, counter, hour)
-                    event.values[0] = result.value
-                    counter = result.counter
-                }
-            }
-            delegate.onSensorChanged(event)
-        }
-
-        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-            delegate.onAccuracyChanged(sensor, accuracy)
-        }
-    }
+    /** Persist when the day or the reported value changed, or every event (cheap in-memory apply). */
+    private fun shouldPersist(current: StepEngine.DailyStepState, previous: StepEngine.DailyStepState?): Boolean =
+        previous == null || previous.epochDay != current.epochDay || previous.lastReported != current.lastReported
 }

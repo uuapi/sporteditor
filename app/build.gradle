@@ -12,13 +12,13 @@ def versionCodeCandidate = System.getenv("SPORTEDITOR_VERSION_CODE")
         ?: findProperty("sporteditor.versionCode")?.toString()
 def resolvedVersionCode = (versionCodeCandidate != null && versionCodeCandidate.trim())
         ? versionCodeCandidate.trim().toInteger()
-        : 2
+        : 3
 
 def versionNameCandidate = System.getenv("SPORTEDITOR_VERSION_NAME")
         ?: findProperty("sporteditor.versionName")?.toString()
 def resolvedVersionName = (versionNameCandidate != null && versionNameCandidate.trim())
         ? versionNameCandidate.trim()
-        : "1.0.1"
+        : "1.1.0"
 
 // ---------------------------------------------------------------------------
 // Signing
@@ -140,6 +140,8 @@ dependencies {
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.activity:activity-compose:1.13.0'
     implementation 'androidx.core:core-ktx:1.19.1'
+    // T6: Health Connect writer (system-wide step export)
+    implementation 'androidx.health.connect:connect-client:1.1.0'
 
     // Direct handles on the two native design libraries exposed by uikit.
     implementation 'io.github.itoseo:coui-material3:17.0.1'

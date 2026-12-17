@@ -20,17 +20,28 @@ enum class HookStrategy(val label: String, val description: String) {
     ),
 }
 
+/** Optional app-specific hook chain installed in addition to the generic sensor hooks (T4). */
+enum class TargetSpecial(val label: String) {
+    NONE("无"),
+    YUEDONG("悦动圈业务漏斗"),
+    WECHAT_GETTER("微信步数 getter"),
+    HUAWEI_MODEL("华为模型层 getter"),
+    OPPO_ENGINE("OPPO 数据引擎"),
+}
+
 /**
  * One supported target application.
  *
  * @property packageName Android package name used to key configuration and scope
  * @property label       human readable name shown in the manager UI
  * @property strategy    hook chain installed in the target process
+ * @property special     optional app-specific hook chain (business funnel / model getter / ...)
  */
 data class TargetApp(
     val packageName: String,
     val label: String,
     val strategy: HookStrategy,
+    val special: TargetSpecial = TargetSpecial.NONE,
 ) {
     /** Stable key used for UI lists and tests. */
     val id: String get() = packageName

@@ -1,5 +1,7 @@
 package io.github.uuapi.sporteditor.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,18 +20,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.StepsRecord
 import com.uuapi.uikit.FolkDropdownRow
 import com.uuapi.uikit.GroupCard
 import com.uuapi.uikit.NoteText
 import com.uuapi.uikit.PageColumn
 import com.uuapi.uikit.RowDivider
 import com.uuapi.uikit.SectionHeader
+import com.uuapi.uikit.SettingsActionRow
 import com.uuapi.uikit.SettingsSwitchRow
 import com.uuapi.uikit.TopBarTitle
 import com.uuapi.uikit.WaveChart
@@ -39,13 +47,18 @@ import com.uuapi.uikit.theme.styleShapeLg
 import com.uuapi.uikit.theme.styleSurface
 import io.github.uuapi.sporteditor.R
 import io.github.uuapi.sporteditor.core.StepConfig
+import io.github.uuapi.sporteditor.core.StepMode
+import io.github.uuapi.sporteditor.health.HealthConnectWriter
 import io.github.uuapi.sporteditor.target.TargetCatalog
 import io.github.uuapi.sporteditor.ui.SettingsRepository
 import io.github.uuapi.sporteditor.ui.components.StatTile
 import io.github.uuapi.sporteditor.ui.components.StepperRow
+import kotlinx.coroutines.launch
 
 private const val STEP_M = 10
 private const val STEP_MAX = 5_000
+private const val STEP_DAILY = 5_000
+private const val STEP_JITTER = 10
 
 @Composable
 fun OverviewScreen(
@@ -53,12 +66,33 @@ fun OverviewScreen(
     revision: Int,
     onRevision: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val config = remember(revision) { repo.defaultConfig() }
     val active = remember(revision) { repo.activeCount() }
     val overrides = remember(revision) { repo.overrideCount() }
     val bound = repo.serviceBound
     val distribution = remember { TargetCatalog.grouped().values.map { it.size.toFloat() } }
     val style = LocalUiStyle.current
+
+    val writePermission = remember { HealthPermission.getWritePermission(StepsRecord::class) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        PermissionController.createRequestPermissionResultContract(),
+    ) { granted ->
+        if (granted.contains(writePermission)) {
+            scope.launch {
+                val total = repo.defaultConfig().max.toLong()
+                val ok = HealthConnectWriter.instance.applySteps(context.applicationContext, total)
+                Toast.makeText(
+                    context,
+                    if (ok) "已写入 Health Connect：$total 步" else "写入失败，请检查 Health Connect 状态",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        } else {
+            Toast.makeText(context, "未授予 Health Connect 写入权限", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     PageColumn(Modifier.fillMaxSize()) {
         item {
@@ -94,13 +128,13 @@ fun OverviewScreen(
                 StatTile(
                     label = "默认基数 m",
                     value = "${config.m}",
-                    detail = if (config.auto) "自动阶梯 · 每步 +m" else "倍率放大 · ×${config.m}",
+                    detail = config.mode.label,
                     modifier = Modifier.weight(1f),
                 )
                 StatTile(
-                    label = "默认上限 max",
-                    value = "${config.max}",
-                    detail = "截止 ${config.endHour}:00",
+                    label = "每日预算",
+                    value = "${config.dailyLimit}",
+                    detail = "抖动 +${config.jitter} · 截止 ${config.endHour}:00",
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -122,17 +156,13 @@ fun OverviewScreen(
                 RowDivider()
                 FolkDropdownRow(
                     title = "步数模式",
-                    value = if (config.auto) "自动阶梯" else "倍率放大",
-                    summary = if (config.auto) {
-                        "第 n 个计步事件加上 m × n，触顶后阶梯归零"
-                    } else {
-                        "把上报步数直接乘以 m，超过上限则保持原值"
-                    },
+                    value = config.mode.label,
+                    summary = config.mode.description,
                     icon = R.drawable.ic_refresh,
-                    options = listOf("自动阶梯", "倍率放大"),
-                    selectedIndex = if (config.auto) 0 else 1,
+                    options = StepMode.entries.map { it.label },
+                    selectedIndex = config.mode.ordinal,
                     onSelect = {
-                        repo.saveDefault(config.copy(auto = it == 0))
+                        repo.saveDefault(config.withMode(StepMode.entries[it]))
                         onRevision()
                     },
                 )
@@ -144,7 +174,12 @@ fun OverviewScreen(
             GroupCard {
                 StepperRow(
                     title = "步数基数 m",
-                    summary = if (config.auto) "自动模式下每次阶梯叠加的基数" else "倍率模式下放大 reported 步数的倍数",
+                    summary = when (config.mode) {
+                        StepMode.MULTIPLY -> "放大步数增量的倍数"
+                        StepMode.ADD -> "在原始步数增量上额外增加"
+                        StepMode.AUTO -> "每个计步事件增加的步数"
+                        StepMode.REPLACE -> "固定上报的目标步数"
+                    },
                     value = "${config.m}",
                     canDecrease = config.m > StepConfig.MIN_M,
                     canIncrease = config.m < StepConfig.MAX_M,
@@ -159,17 +194,33 @@ fun OverviewScreen(
                 )
                 RowDivider()
                 StepperRow(
-                    title = "步数上限 max",
-                    summary = "改写后的步数不会超过该值",
-                    value = "${config.max}",
-                    canDecrease = config.max > StepConfig.MIN_MAX,
-                    canIncrease = config.max < StepConfig.MAX_MAX,
+                    title = "每日预算",
+                    summary = "当天对外上报的最大增量，跨天重新计算且不回跳",
+                    value = "${config.dailyLimit}",
+                    canDecrease = config.dailyLimit > StepConfig.MIN_DAILY_LIMIT,
+                    canIncrease = config.dailyLimit < StepConfig.MAX_MAX,
                     onDecrease = {
-                        repo.saveDefault(config.copy(max = (config.max - STEP_MAX).coerceAtLeast(StepConfig.MIN_MAX)))
+                        repo.saveDefault(config.copy(dailyLimit = (config.dailyLimit - STEP_DAILY).coerceAtLeast(StepConfig.MIN_DAILY_LIMIT)))
                         onRevision()
                     },
                     onIncrease = {
-                        repo.saveDefault(config.copy(max = (config.max + STEP_MAX).coerceAtMost(StepConfig.MAX_MAX)))
+                        repo.saveDefault(config.copy(dailyLimit = (config.dailyLimit + STEP_DAILY).coerceAtMost(StepConfig.MAX_MAX)))
+                        onRevision()
+                    },
+                )
+                RowDivider()
+                StepperRow(
+                    title = "每日抖动",
+                    summary = "每天在预算上叠加 0..该值 的随机额度（0 关闭）",
+                    value = "${config.jitter}",
+                    canDecrease = config.jitter > 0,
+                    canIncrease = config.jitter < StepConfig.MAX_JITTER,
+                    onDecrease = {
+                        repo.saveDefault(config.copy(jitter = (config.jitter - STEP_JITTER).coerceAtLeast(0)))
+                        onRevision()
+                    },
+                    onIncrease = {
+                        repo.saveDefault(config.copy(jitter = (config.jitter + STEP_JITTER).coerceAtMost(StepConfig.MAX_JITTER)))
                         onRevision()
                     },
                 )
@@ -192,10 +243,42 @@ fun OverviewScreen(
             }
         }
 
+        item { SectionHeader("系统健康出口") }
+        item {
+            GroupCard {
+                SettingsActionRow(
+                    icon = R.drawable.ic_qs_tile,
+                    title = "同步到 Health Connect",
+                    summary = "把默认上限 ${config.max} 步写入今天的 StepsRecord（需授权写入步数）",
+                    trailingIcon = R.drawable.ic_chevron_right,
+                    onClick = {
+                        val appContext = context.applicationContext
+                        if (HealthConnectWriter.instance.clientOrNull(appContext) == null) {
+                            Toast.makeText(context, "设备未安装或未启用 Health Connect", Toast.LENGTH_SHORT).show()
+                        } else {
+                            scope.launch {
+                                if (HealthConnectWriter.instance.hasWritePermission(appContext)) {
+                                    val total = repo.defaultConfig().max.toLong()
+                                    val ok = HealthConnectWriter.instance.applySteps(appContext, total)
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) "已写入 Health Connect：$total 步" else "写入失败，请检查权限",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                } else {
+                                    permissionLauncher.launch(setOf(writePermission))
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+        }
+
         item { SectionHeader("策略分布") }
         item {
             GroupCard {
-                GroupBlock(Modifier.padding(18.dp)) {
+                androidx.compose.foundation.layout.Box(Modifier.padding(18.dp)) {
                     WaveChart(
                         label = "按 Hook 策略统计 · ${TargetCatalog.all.size} 个目标",
                         value = "${TargetCatalog.grouped().size} 类策略",

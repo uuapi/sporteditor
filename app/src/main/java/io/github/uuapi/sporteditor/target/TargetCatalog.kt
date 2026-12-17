@@ -7,11 +7,11 @@ package io.github.uuapi.sporteditor.target
 object TargetCatalog {
 
     val all: List<TargetApp> = listOf(
-        TargetApp("com.tencent.mm", "微信", HookStrategy.WECHAT),
-        TargetApp("com.huawei.health", "华为运动健康", HookStrategy.SENSOR),
+        TargetApp("com.tencent.mm", "微信", HookStrategy.WECHAT, TargetSpecial.WECHAT_GETTER),
+        TargetApp("com.huawei.health", "华为运动健康", HookStrategy.SENSOR, TargetSpecial.HUAWEI_MODEL),
         TargetApp("com.alibaba.android.rimet", "钉钉", HookStrategy.SENSOR_LISTENER),
         TargetApp("com.tencent.mobileqq", "QQ", HookStrategy.SENSOR_LISTENER),
-        TargetApp("com.yuedong.sport", "悦动圈", HookStrategy.SENSOR),
+        TargetApp("com.yuedong.sport", "悦动圈", HookStrategy.SENSOR, TargetSpecial.YUEDONG),
         TargetApp("com.xunmeng.pinduoduo", "拼多多", HookStrategy.SENSOR),
         TargetApp("com.qsmy.walkmonkey", "WalkMonkey", HookStrategy.SENSOR),
         TargetApp("com.pa.health", "平安健康", HookStrategy.SENSOR),
@@ -33,7 +33,7 @@ object TargetCatalog {
         TargetApp("com.ss.android.ugc.aweme.lite", "抖音极速版", HookStrategy.SENSOR),
         TargetApp("com.gotokeep.keep", "Keep", HookStrategy.SENSOR),
         TargetApp("com.xiaomi.hm.health", "小米运动健康", HookStrategy.SENSOR),
-        TargetApp("com.heytap.health", "OPPO 健康", HookStrategy.SENSOR_LISTENER),
+        TargetApp("com.heytap.health", "OPPO 健康", HookStrategy.SENSOR_LISTENER, TargetSpecial.OPPO_ENGINE),
         TargetApp("com.taobao.taobao", "淘宝", HookStrategy.SENSOR),
         TargetApp("com.jingdong.app.mall", "京东", HookStrategy.SENSOR),
     )

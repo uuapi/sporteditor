@@ -40,7 +40,10 @@ import com.uuapi.uikit.StyleButton
 import com.uuapi.uikit.TopBarTitle
 import com.uuapi.uikit.theme.StatusLevel
 import io.github.uuapi.sporteditor.R
+import io.github.uuapi.sporteditor.core.DeliveryMode
+import io.github.uuapi.sporteditor.core.SimulateMode
 import io.github.uuapi.sporteditor.core.StepConfig
+import io.github.uuapi.sporteditor.core.StepMode
 import io.github.uuapi.sporteditor.target.HookStrategy
 import io.github.uuapi.sporteditor.target.TargetCatalog
 import io.github.uuapi.sporteditor.ui.SettingsRepository
@@ -48,6 +51,9 @@ import io.github.uuapi.sporteditor.ui.components.StepperRow
 
 private const val STEP_M = 10
 private const val STEP_MAX = 5_000
+private const val STEP_DAILY = 5_000
+private const val STEP_JITTER = 10
+private const val STEP_CADENCE = 10
 
 @Composable
 fun AppsScreen(
@@ -218,21 +224,42 @@ private fun AppDetail(
                 RowDivider()
                 FolkDropdownRow(
                     title = "步数模式",
-                    value = if (draft.auto) "自动阶梯" else "倍率放大",
-                    summary = if (draft.auto) {
-                        "第 n 个计步事件加上 m × n，触顶后阶梯归零"
-                    } else {
-                        "把上报步数直接乘以 m，超过上限则保持原值"
-                    },
+                    value = draft.mode.label,
+                    summary = draft.mode.description,
                     icon = R.drawable.ic_refresh,
-                    options = listOf("自动阶梯", "倍率放大"),
-                    selectedIndex = if (draft.auto) 0 else 1,
-                    onSelect = { draft = draft.copy(auto = it == 0) },
+                    options = StepMode.entries.map { it.label },
+                    selectedIndex = draft.mode.ordinal,
+                    onSelect = { draft = draft.withMode(StepMode.entries[it]) },
+                )
+                RowDivider()
+                FolkDropdownRow(
+                    title = "接管方式",
+                    value = draft.delivery.label,
+                    summary = draft.delivery.description,
+                    icon = R.drawable.ic_nav_status,
+                    options = DeliveryMode.entries.map { it.label },
+                    selectedIndex = draft.delivery.ordinal,
+                    onSelect = { draft = draft.copy(delivery = DeliveryMode.entries[it]) },
+                )
+                RowDivider()
+                FolkDropdownRow(
+                    title = "传感器模拟",
+                    value = draft.simulate.label,
+                    summary = draft.simulate.description,
+                    icon = R.drawable.ic_dashboard,
+                    options = SimulateMode.entries.map { it.label },
+                    selectedIndex = draft.simulate.ordinal,
+                    onSelect = { draft = draft.copy(simulate = SimulateMode.entries[it]) },
                 )
                 RowDivider()
                 StepperRow(
                     title = "步数基数 m",
-                    summary = if (draft.auto) "每次阶梯叠加的基数" else "放大步数的倍数",
+                    summary = when (draft.mode) {
+                        StepMode.MULTIPLY -> "放大步数增量的倍数"
+                        StepMode.ADD -> "在原始步数增量上额外增加"
+                        StepMode.AUTO -> "每个计步事件增加的步数"
+                        StepMode.REPLACE -> "固定上报的目标步数"
+                    },
                     value = "${draft.m}",
                     canDecrease = draft.m > StepConfig.MIN_M,
                     canIncrease = draft.m < StepConfig.MAX_M,
@@ -248,6 +275,36 @@ private fun AppDetail(
                     canIncrease = draft.max < StepConfig.MAX_MAX,
                     onDecrease = { draft = draft.copy(max = (draft.max - STEP_MAX).coerceAtLeast(StepConfig.MIN_MAX)) },
                     onIncrease = { draft = draft.copy(max = (draft.max + STEP_MAX).coerceAtMost(StepConfig.MAX_MAX)) },
+                )
+                RowDivider()
+                StepperRow(
+                    title = "每日预算",
+                    summary = "当天对外上报的最大增量，跨天重新计算",
+                    value = "${draft.dailyLimit}",
+                    canDecrease = draft.dailyLimit > StepConfig.MIN_DAILY_LIMIT,
+                    canIncrease = draft.dailyLimit < StepConfig.MAX_MAX,
+                    onDecrease = { draft = draft.copy(dailyLimit = (draft.dailyLimit - STEP_DAILY).coerceAtLeast(StepConfig.MIN_DAILY_LIMIT)) },
+                    onIncrease = { draft = draft.copy(dailyLimit = (draft.dailyLimit + STEP_DAILY).coerceAtMost(StepConfig.MAX_MAX)) },
+                )
+                RowDivider()
+                StepperRow(
+                    title = "每日抖动",
+                    summary = "每天在预算上叠加 0..该值 的随机额度（0 关闭）",
+                    value = "${draft.jitter}",
+                    canDecrease = draft.jitter > 0,
+                    canIncrease = draft.jitter < StepConfig.MAX_JITTER,
+                    onDecrease = { draft = draft.copy(jitter = (draft.jitter - STEP_JITTER).coerceAtLeast(0)) },
+                    onIncrease = { draft = draft.copy(jitter = (draft.jitter + STEP_JITTER).coerceAtMost(StepConfig.MAX_JITTER)) },
+                )
+                RowDivider()
+                StepperRow(
+                    title = "步频（接管模式）",
+                    summary = "接管事件源时每分钟投递的步数，0 表示默认 60",
+                    value = "${draft.cadence}",
+                    canDecrease = draft.cadence > 0,
+                    canIncrease = draft.cadence < StepConfig.MAX_CADENCE,
+                    onDecrease = { draft = draft.copy(cadence = (draft.cadence - STEP_CADENCE).coerceAtLeast(0)) },
+                    onIncrease = { draft = draft.copy(cadence = (draft.cadence + STEP_CADENCE).coerceAtMost(StepConfig.MAX_CADENCE)) },
                 )
                 RowDivider()
                 StepperRow(
@@ -329,6 +386,17 @@ private fun strategyIcon(strategy: HookStrategy): Int = when (strategy) {
 
 private fun StepConfig.summary(): String = when {
     !enabled -> "已停用"
-    auto -> "阶梯 ${m}/步 · 上限 $max · ${endHour}:00 截止"
-    else -> "倍率 ×$m · 上限 $max · ${endHour}:00 截止"
+    else -> buildString {
+        append(mode.label)
+        append(" · ")
+        append(when (mode) {
+            StepMode.MULTIPLY -> "×$m"
+            StepMode.ADD -> "+$m"
+            StepMode.AUTO -> "$m/事件"
+            StepMode.REPLACE -> "$m"
+        })
+        append(" · 预算 $dailyLimit")
+        append(" · ")
+        append(delivery.label)
+    }
 }

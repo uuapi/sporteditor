@@ -7,6 +7,23 @@
 
 ---
 
+## 实现状态（v1.1.0）
+
+本文档的 8 项技术已全部落地到 `sporteditor`，对应实现位置：
+
+| 编号 | 状态 | 主要实现文件 |
+| --- | --- | --- |
+| T1 | ✅ 已实现 | `hook/SensorRegistry.kt`、`core/HandleTypeMap.kt` |
+| T2 | ✅ 已实现 | `hook/SensorDelivery.kt`、`hook/SensorHooks.kt` |
+| T3 | ✅ 已实现 | `core/StepEngine.kt`（`transformDaily` / `DailyStepState`）、`hook/DailyStateStore.kt` |
+| T4 | ✅ 已实现 | `hook/target/{YueDongHook,WeChatStepHook,HuaweiHealthHook,OppoHealthHook,TargetHooks}.kt` |
+| T5 | ✅ 已实现 | `hook/VirtualSensorProvider.kt`、`core/ImuSynth.kt`、`hook/SensorDelivery.kt` |
+| T6 | ✅ 已实现 | `health/HealthConnectWriter.kt`、`ui/screens/OverviewScreen.kt` |
+| T7 | ✅ 已实现 | `module/SportEditorModule.kt`、`module/TargetContext.kt` |
+| T8 | ✅ 已实现 | `module/RemoteConfig.kt`（`TmpConfigSource`） |
+
+---
+
 ## 0. 移植总览
 
 | 编号 | 技术 | 解决问题 | 优先级 | 预计改动 |

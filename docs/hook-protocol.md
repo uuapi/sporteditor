@@ -106,3 +106,50 @@ else:
 
 - tag：`SportEditor`；scope 前缀：`SportEditorModule`、`HookInstaller`、`SensorHooks`、`WeChatHook`、`AlipayHook`。
 - 同时写入 `logcat` 与 libxposed 日志（LSPosed 管理器中可见）。
+
+---
+
+## 8. 每日预算变换（v1.1.0 / T3）
+
+`StepEngine.transformDaily(raw, config, previous, epochDay, elapsedRealtime, hour, incremental, seed)`：
+
+1. 未启用 / 超出时间窗 / 非法值：原样返回并把状态重置为以当前 `raw` 为基线（便于重新启用）。
+2. 首次使用：`dayStartReported = lastReported = baselineRaw = lastRaw = raw`。
+3. 跨天（`epochDay` 变化）：`dayStartReported = lastReported`（若超过 `MAX_ABSOLUTE_COUNTER = 1e7` 则归零），`baselineRaw = raw`，`rawDeltaOffset = 0`。
+4. 预算：`dailyLimit + dailyJitter(jitter, epochDay, seed)`，`dailyJitter` 为日期+种子的稳定哈希。
+5. 重启（`elapsedRealtime` 变小）或原始值回退：`rawDeltaOffset += (lastRaw - baselineRaw)`，`baselineRaw = lastRaw = raw`，保留已累计增量与上报值。
+6. 原始增量：`STEP_DETECTOR`（`incremental=true`）取 `raw`；`STEP_COUNTER` 取 `rawDeltaOffset + (raw - baselineRaw)`。
+7. 上报值：
+   - `MULTIPLY`：`dayStart + 增量 × m`（detector：`lastReported + raw × m`）
+   - `ADD`：`dayStart + 增量 + m`（detector：`lastReported + raw + m`）
+   - `AUTO`：`lastReported + m`
+   - `REPLACE`：`m`
+   - 最终 `min(candidate, dayStart + budget)` 且 `>= lastReported`（只增不减）。
+8. 状态持久化：`DailyStateStore` 写入目标应用 `SharedPreferences("sporteditor_state")`，key 前缀 `<pkg>.<type>.`，schema = 3。
+
+## 9. 交付模式
+
+| 模式 | 行为 |
+| --- | --- |
+| `rewrite` | `dispatchSensorEvent` 中按 handle → type 判定计步传感器，用 `transformDaily` 改写 `values[0]` 后 `chain.proceed()` |
+| `replace` | `dispatchSensorEvent` 中直接返回 `null`（阻断真实步数事件），`StepDelivery` 定时器按 `cadence`（默认 60 步/分钟）调用 `SensorEvent(int)` 合成事件并投递到每个 listener 的 Handler |
+
+`StepDelivery` 注册表：`IdentityHashMap<SensorEventListener, MutableList<Subscription(listener, sensor, handler)>>`；
+同一 listener 同时注册 `STEP_COUNTER` 与 `STEP_DETECTOR` 时只投递一次（counter 优先）；`unregisterListener(listener, sensor)` 按实例移除，仅在同类型只剩一条时按类型兜底。
+
+虚拟传感器（`simulate = full`）：`getDefaultSensor(int)` / `getSensorList(int)` 在无硬件传感器时返回反射创建的 mock `Sensor`；`simulate = imu / full` 时接管模式额外合成加速度计、陀螺仪、旋转矢量。
+
+## 10. 应用专属 Hook（T4）
+
+| 应用 | 目标 | 说明 |
+| --- | --- | --- |
+| 悦动圈 | `com.yuedong.sport.controller.stepdetect.ServiceAutoStep.onStepDetectAdd(int, long, long)` | `args[0] = min(step × m, max)`，不修改 `st/et` |
+| 微信 | `com.tencent.mm.plugin.sport.model.c0` 的 0 参 int/long getter；`...model.g`、`...model.m` 的 `onSensorChanged` | getter 值需在 100..300000 才处理；getter 命中后不再改 detector 事件 |
+| 华为健康 | `com.huawei.hwcloudmodel.model.unite.SportBasicInfo` 中名字含 `step` 的 0 参数字 getter | 返回 `config.max`；停用时清理 `files/mmkv`、`mmkv` 下的 `10000/10100/20012/20015/xiaomi_step` 及 `.crc` |
+| OPPO 健康 | `com.heytap.databaseengine.api.SportHealthDataAPI.insertSportHealthData` | 对参数对象调用 `setSteps(int/long)` 抬升到 `config.max`（版本相关，尽力而为） |
+
+## 11. 配置来源优先级（T8）
+
+1. libxposed remote preferences（`sporteditor` group，由设置 App 写入，`pref_sync_time` 为同步时间戳）；
+2. `/data/local/tmp/sporteditor_config.json`（`TmpConfigSource`，2 秒 TTL；结构 `{ "default": {...}, "apps": { "<pkg>": {...} } }`，字段同名于远程偏好去掉前缀后的部分）；
+3. 内置默认值（`StepConfig.DEFAULT`）。

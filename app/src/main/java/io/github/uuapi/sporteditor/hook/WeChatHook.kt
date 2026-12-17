@@ -2,8 +2,8 @@ package io.github.uuapi.sporteditor.hook
 
 import io.github.uuapi.sporteditor.core.StepConfig
 import io.github.uuapi.sporteditor.core.StepEngine
+import io.github.uuapi.sporteditor.core.StepMode
 import io.github.uuapi.sporteditor.module.ModuleLog
-import io.github.uuapi.sporteditor.module.RemoteConfig
 import io.github.uuapi.sporteditor.target.TargetApp
 import java.io.File
 import java.io.FileInputStream
@@ -24,7 +24,7 @@ object WeChatHook {
     private const val FIRST_DELAY_MS = 3_000L
     private const val PERIOD_MS = 5_000L
 
-    fun install(target: TargetApp, dataDir: String) {
+    fun install(target: TargetApp, dataDir: String, configProvider: () -> StepConfig) {
         if (dataDir.isBlank()) {
             ModuleLog.w(SCOPE, "${target.packageName}: empty dataDir, skip step file patch")
             return
@@ -37,7 +37,7 @@ object WeChatHook {
                 return@Thread
             }
             while (!Thread.currentThread().isInterrupted) {
-                runCatching { patchAll(dir, target.packageName) }
+                runCatching { patchAll(dir, target.packageName, configProvider) }
                     .onFailure { ModuleLog.w(SCOPE, "step file patch failed", it) }
                 try {
                     Thread.sleep(PERIOD_MS)
@@ -52,9 +52,9 @@ object WeChatHook {
         ModuleLog.i(SCOPE, "${target.packageName}: step file patcher started")
     }
 
-    private fun patchAll(dir: File, packageName: String) {
+    private fun patchAll(dir: File, packageName: String, configProvider: () -> StepConfig) {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val config = RemoteConfig.forPackage(packageName)
+        val config = configProvider()
         if (!StepEngine.isActive(config, hour)) return
         for (name in FILE_NAMES) {
             val file = File(dir, name)
@@ -69,8 +69,12 @@ object WeChatHook {
         }.getOrNull() as? Number ?: return false
 
         val before = current.toLong()
-        val after = if (config.auto) before + config.m else before * config.m
-        if (after == before || after > config.max) return false
+        val after = when (config.mode) {
+            StepMode.MULTIPLY -> before * config.m
+            StepMode.ADD, StepMode.AUTO -> before + config.m
+            StepMode.REPLACE -> config.m.toLong()
+        }
+        if (after == before || after > config.dailyLimit) return false
 
         val replacement: Any = when (current) {
             is Int -> after.toInt()

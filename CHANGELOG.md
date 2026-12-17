@@ -2,11 +2,37 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [v1.1.0] — 按移植指南完成 T1–T8 全部实现
 
-### 文档
-- 新增 [docs/hook-porting-guide.md](docs/hook-porting-guide.md)「可移植文档：步数 Hook 新技术移植指南」：汇总 2026 年同类项目的 8 项可移植技术（T1 handle→type 映射、T2 监听器接管与合成事件直投、T3 每日预算计数、T4 应用专属 Hook、T5 虚拟传感器与 IMU、T6 Health Connect、T7 libxposed 102 工程细节、T8 配置通道），附代码骨架、落点文件、配置键表、测试矩阵与移植检查清单。
-- README 增加移植指南入口。
+按 [docs/hook-porting-guide.md](docs/hook-porting-guide.md) 完成 8 项技术落地，版本号 1.0.1(2) → 1.1.0(3)。
+
+### 新增
+- **T1 handle → type 主映射**（`SensorRegistry`、`HandleTypeMap`）：Hook `SystemSensorManager.registerListener*`，反射 `Sensor.getHandle()` 建立映射；`mManager.mHandleToSensor`、`mSensorsEvents` 两级兜底；`unregisterListener*` 按 Sensor 实例精确移除（`SensorDelivery`）。
+- **T2 监听器接管 + 合成事件直投**（`SensorDelivery`）：`delivery = replace` 时在 `dispatchSensorEvent` 阻断真实步数事件，按 `cadence`（默认 60 步/分钟）通过反射 `SensorEvent(int)` 向每个注册 listener 的 `Handler` 投递事件；同一 listener 注册 counter/detector 只投递一次；异常按 listener 隔离。
+- **T3 每日预算 + 抖动 + 跨天连续**（`StepEngine.transformDaily`、`DailyStateStore`）：`dailyLimit + 0..jitter` 稳定抖动；跨天延续 `lastReported` 不回跳；`elapsedRealtime` 检测重启并用 `rawDeltaOffset` 保留已累计增量；`STEP_DETECTOR` 按增量处理；状态持久化到目标应用私有偏好（schema 3）。
+- **T4 应用专属 Hook**（`hook/target/`）：
+  - 悦动圈 `ServiceAutoStep.onStepDetectAdd(int, long, long)` 业务漏斗（仅改步数、不动时间戳）；
+  - 微信 `SportUtil` getter（100..300000 量级过滤）+ `MMSportStepDetector` / `PushSportStepDetector`；
+  - 华为 `SportBasicInfo` 模型 getter（遍历继承链、只 Hook 取值）并在停用时清理已知 MMKV 缓存；
+  - OPPO `SportHealthDataAPI.insertSportHealthData` 数据引擎（尽力而为，对带 `setSteps` 的记录抬升到 `max`）。
+- **T5 虚拟传感器 + IMU 合成**（`VirtualSensorProvider`、`ImuSynth`）：`getDefaultSensor` / `getSensorList` 在缺少传感器且 `simulate = full` 时返回 mock `Sensor`；接管模式下按步频合成加速度计 / 陀螺仪 / 旋转矢量。
+- **T6 Health Connect**（`health/HealthConnectWriter` + 概览页「同步到 Health Connect」）：`WRITE_STEPS` 权限引导、先删后插 `StepsRecord`、单条 1,000,000 步分片、记录 id 持久化。
+- **T7 libxposed 102 工程细节**：`SportEditorModule` 改用 `onPackageReady`（`onPackageLoaded` 仅作旧框架兜底）、`PROP_CAP_REMOTE` 能力检测、全部 Hook 使用 `ExceptionMode.PROTECTIVE`、热重载保存/恢复 handle 映射。
+- **T8 配置通道**：`RemoteConfig` 支持 `/data/local/tmp/sporteditor_config.json`（2 秒 TTL 缓存），优先级 远程偏好 > tmp 文件 > 默认值。
+- 配置协议新增 `mode`（multiply/add/auto/replace）、`delivery`（rewrite/replace）、`dailyLimit`、`jitter`、`cadence`、`simulate`（off/imu/full），旧键 `m/max/auto/on/end` 保持兼容。
+- 界面：应用详情新增步数模式 / 接管方式 / 传感器模拟下拉与每日预算 / 抖动 / 步频步进器；概览新增默认模式、每日预算、抖动与 Health Connect 入口。
+- 测试：14 → **31 项** JVM 单测（新增 `DailyStepEngineTest`、`HandleTypeMapTest`、`ImuSynthTest` 与 `TargetCatalogTest` 专属 Hook 断言）。
+- 文档：新增 [docs/hook-porting-guide.md](docs/hook-porting-guide.md)「可移植文档：步数 Hook 新技术移植指南」，README 增加入口。
+
+### 变更
+- `SENSOR_LISTENER` 策略不再额外包装 listener（避免与队列改写重复叠加），统一由 `SensorRegistry` + `SensorDelivery` 接管。
+- `REWRITE` 模式改用每日预算变换替换旧的 `nextStep` 阶梯（旧函数保留供引用与单测）。
+- 移除原 100ms 向 handle 5 注入的旧线程，改由 `StepDelivery` 定时投递。
+- 依赖新增 `androidx.health.connect:connect-client:1.1.0`；Manifest 新增 `health.WRITE_STEPS` 与权限说明入口。
+- Release APK 约 5.2 MB（较 1.0.1 增加约 0.25 MB）。
+
+### 兼容性
+- 旧版远程偏好（仅 `m/max/auto/on/end`）可直接读取：`mode` 缺省按 `auto` 推导，`delivery` 默认 `rewrite`。
 
 ## [v1.0.1] — 源码来源说明与致谢
 

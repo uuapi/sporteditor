@@ -2,6 +2,7 @@ package io.github.uuapi.sporteditor
 
 import io.github.uuapi.sporteditor.target.HookStrategy
 import io.github.uuapi.sporteditor.target.TargetCatalog
+import io.github.uuapi.sporteditor.target.TargetSpecial
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -57,6 +58,16 @@ class TargetCatalogTest {
         )
         assertEquals(1, grouped.getValue(HookStrategy.WECHAT).size)
         assertEquals(1, grouped.getValue(HookStrategy.ALIPAY).size)
+    }
+
+    @Test
+    fun specialHooksAreMappedToTheExpectedTargets() {
+        assertEquals(TargetSpecial.WECHAT_GETTER, TargetCatalog.find("com.tencent.mm")!!.special)
+        assertEquals(TargetSpecial.HUAWEI_MODEL, TargetCatalog.find("com.huawei.health")!!.special)
+        assertEquals(TargetSpecial.YUEDONG, TargetCatalog.find("com.yuedong.sport")!!.special)
+        assertEquals(TargetSpecial.OPPO_ENGINE, TargetCatalog.find("com.heytap.health")!!.special)
+        assertEquals(TargetSpecial.NONE, TargetCatalog.find("com.tencent.mobileqq")!!.special)
+        assertEquals(4, TargetCatalog.all.count { it.special != TargetSpecial.NONE })
     }
 
     @Test

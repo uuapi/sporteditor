@@ -39,14 +39,18 @@
 | 能力 | 说明 |
 | --- | --- |
 | 29 个目标应用 | 微信、支付宝、QQ、钉钉、华为运动健康、小米运动健康、OPPO 健康、三星健康、Keep、悦动圈、乐动力、咕咚、拼多多、淘宝、京东、微博、学习强国、平安系、抖音极速版等 |
-| 传感器 Hook | 拦截 `SystemSensorManager$SensorEventQueue.dispatchSensorEvent`，改写加速度计与计步器事件值，并按 100ms 节拍注入合成事件 |
-| 监听器替换 | 对 QQ / 钉钉 / OPPO 健康额外替换 `SensorManager.registerListener` 的 `SensorEventListener` |
-| 微信计步文件 | 传感器 Hook 之外，改写 `MicroMsg/` 下的 `stepcounter.cfg` 等序列化计步文件 |
-| 支付宝计步 SDK | Hook `SyncRequestBuilder.dailyCount(int)` 与 `PedometerAgent.readDailyStep()`，从 06:00 起把上报步数抬升到上限 |
-| 精细参数 | 每个应用可单独设置基数 `m`、上限 `max`、自动阶梯 / 倍率、开关、截止小时 `end_time` |
-| 远程偏好同步 | 设置 App 通过 `XposedServiceHelper` 写入 libxposed remote preferences，免重启同步到目标进程 |
+| handle → type 映射（T1） | Hook `SystemSensorManager.registerListener*` 用 `Sensor.getHandle()` 建立主映射，`mHandleToSensor`、`mSensorsEvents` 两级兜底；注销按 Sensor 实例精确处理 |
+| 改写 / 接管双模式（T2） | `REWRITE` 只改写真实事件；`REPLACE` 阻断真实步数事件，由后台定时器向每个已注册 listener 直投合成 `SensorEvent`（`SensorEvent(int)` + `Handler`） |
+| 每日预算 + 抖动（T3） | 每日预算 `dailyLimit` + 0..`jitter` 稳定抖动；跨天、重启、传感器重置均保持对外值单调递增；`STEP_DETECTOR` 按增量处理；进度持久化到目标应用私有偏好 |
+| 四种步数模式 | 倍率 `MULTIPLY`、固定增加 `ADD`、自动阶梯 `AUTO`、固定值 `REPLACE`，每个应用独立配置 |
+| 专属 Hook 链路（T4） | 悦动圈 `ServiceAutoStep.onStepDetectAdd`（业务漏斗）、微信 `SportUtil` getter + `MMSportStepDetector`/`PushSportStepDetector`、华为 `SportBasicInfo` 模型 getter（仅改显示 + MMKV 清理）、OPPO `SportHealthDataAPI.insertSportHealthData` |
+| 虚拟传感器 + IMU（T5） | `getDefaultSensor` / `getSensorList` 在缺少传感器时返回 mock `Sensor`；接管模式下合成加速度计 / 陀螺仪 / 旋转矢量 |
+| Health Connect（T6） | 把今日目标步数写入 `StepsRecord`（先删自己的旧记录再分片写入），系统健康面板与其它应用可见 |
+| libxposed 102 细节（T7） | `onPackageReady` 入口、`PROP_CAP_REMOTE` 能力检测、`ExceptionMode.PROTECTIVE`、热重载保存 handle 映射 |
+| 配置通道（T8） | 远程偏好优先，其次 `/data/local/tmp/sporteditor_config.json`（2s TTL 缓存），最后默认值 |
+| 微信计步文件 / 支付宝 SDK | 保留原策略：`MicroMsg/*stepcounter.cfg` 序列化回写；`SyncRequestBuilder.dailyCount(int)` 与 `PedometerAgent.readDailyStep()` |
 | 双皮肤设置界面 | COUI / Miuix 一键切换，支持配色模式、15 个主色种子、9 种调色板、3 档对比度、磨砂玻璃底栏 |
-| 完整工程化 | Gradle 9.7.1 构建、14 项 JVM 单测、lint、R8 release 构建、GitHub Actions CI 与 release 流程 |
+| 完整工程化 | Gradle 9.7.1 构建、31 项 JVM 单测、lint、R8 release 构建、GitHub Actions CI 与 release 流程 |
 
 ## 界面与设计体系
 
@@ -92,40 +96,39 @@ flowchart LR
     REMOTE -. "LSPosed 同步" .-> RC
 ```
 
-### 三套 Hook 策略
+### Hook 策略与处理链路
 
 | 策略 | 目标数 | 入口 | 行为 |
 | --- | --- | --- | --- |
-| `SENSOR` | 24 | `dispatchSensorEvent(int, float[], int, long)` | 加速度计（type 1）：循环 ×10 / ×100 / ×1000 并偏移 y、z；计步器 / 步数检测（type 18、19）：按配置改写 `values[0]`；后台线程每 100ms 在拿到队列引用后向 handle 5 注入 `{n, 0, 0}` |
-| `SENSOR_LISTENER` | 3 | 上述 + `SensorManager.registerListener(...)` | 对 `STEP_COUNTER` / `STEP_DETECTOR` 把监听器替换为包装器，接管 `onSensorChanged` |
-| `WECHAT` | 1 | 上述 + `WeChatHook` | 守护线程每 5s 读取 `MicroMsg/{MM_stepcounter.cfg, PUSH_stepcounter.cfg, stepcounter.cfg}` 中的序列化数字并回写 |
+| `SENSOR` | 24 | `dispatchSensorEvent(int, float[], int, long)` | `REWRITE`：按 handle→type 改写计步值（`STEP_COUNTER`/`STEP_DETECTOR`），加速度计保留三相位扰动；`REPLACE`：阻断真实步数事件并把合成事件直投 listener |
+| `SENSOR_LISTENER` | 3 | 上述 + `registerListener*` 监听器注册表 | QQ / 钉钉 / OPPO 健康同样被监听器注册表接管，可随时切到 `REPLACE` 模式 |
+| `WECHAT` | 1 | 上述 + `WeChatStepHook` + `WeChatHook` | 优先 Hook 微信 `SportUtil` getter 与 `MMSportStepDetector`/`PushSportStepDetector`；兜底改写 `MicroMsg/{MM,PUSH_,}stepcounter.cfg` |
 | `ALIPAY` | 1 | `SyncRequestBuilder.dailyCount(int)`、`PedometerAgent.readDailyStep()` | 06:00 之后把小于 `max` 的参数 / 返回值直接抬升为 `max` |
 
-### 步数算法
+### 步数算法（T3 每日预算）
 
-`StepEngine`（纯 Kotlin，无 Android 依赖，14 项单测覆盖）：
+`StepEngine.transformDaily`（纯 Kotlin，无 Android 依赖，31 项 JVM 单测覆盖）：
 
-- **自动阶梯**（`auto = true`）：第 n 个事件 `value + m × n`，若结果不超过 `max` 则写入并令 `n ← n + 1`，否则保持原值并把阶梯归零。
-- **倍率放大**（`auto = false`）：`value × m`，不超过 `max` 才采用，否则保持原值。
+- **四种模式**：
+  - `MULTIPLY`：`dayStart + 原始增量 × m`
+  - `ADD`：`dayStart + 原始增量 + m`
+  - `AUTO`：每个事件 `+m`
+  - `REPLACE`：固定上报 `m`（受每日预算约束）
+- **每日预算**：`dailyLimit + dailyJitter(epochDay, seed)`，抖动由日期哈希得到、同一天稳定；`STEP_DETECTOR` 按增量事件处理。
+- **不回跳**：跨天把 `lastReported` 作为新一天起点；设备重启（`elapsedRealtime` 变小）或原始值回退时通过 `rawDeltaOffset` 保留已累计增量；降低预算时数值冻结但不回退。
 - **时间窗**：`Calendar.HOUR_OF_DAY >= end_time` 时停止改写；`end_time = 24` 表示全天。
-- **禁用 / 非法值**：`enabled = false` 或 `m < 1` 时不改写。
+- **持久化**：`DailyStateStore` 把状态写入目标应用私有 `SharedPreferences("sporteditor_state")`，带 schema 版本。
 
-与原模块的差异（有意改进）：
-
-1. 加速度计计数、步数阶梯、合成事件计数拆成三个独立计数器，不再共用一个字段导致相互干扰。
-2. 合成事件注入仅在 `auto = true` 时运行，且 `tick` 超过 `max` 后归零，避免 100ms 一次的数值无限增长。
-3. 所有 Hook 回调内的异常被捕获并记录日志，不会向目标应用抛出。
-
-更细的协议见 [docs/hook-protocol.md](docs/hook-protocol.md)；同类项目新 Hook 方法与本仓库的移植路线见 [docs/hook-porting-guide.md](docs/hook-porting-guide.md)。
+更细的协议见 [docs/hook-protocol.md](docs/hook-protocol.md)；T1–T8 的移植说明见 [docs/hook-porting-guide.md](docs/hook-porting-guide.md)。
 
 ## 目标应用
 
 | 策略 | 应用 |
 | --- | --- |
-| `WECHAT` | 微信 `com.tencent.mm` |
+| `WECHAT` | 微信 `com.tencent.mm`（专属：`SportUtil` getter + `MMSportStepDetector` / `PushSportStepDetector`） |
 | `ALIPAY` | 支付宝 `com.eg.android.AlipayGphone` |
-| `SENSOR_LISTENER` | 钉钉 `com.alibaba.android.rimet`、QQ `com.tencent.mobileqq`、OPPO 健康 `com.heytap.health` |
-| `SENSOR` | 华为运动健康 `com.huawei.health`、悦动圈 `com.yuedong.sport`、拼多多 `com.xunmeng.pinduoduo`、WalkMonkey `com.qsmy.walkmonkey`、平安健康 `com.pa.health`、乐动力 `cn.ledongli.ldl`、平安 PAPD `com.pingan.papd`、三星健康 `com.sec.android.app.shealth`、咕咚 `com.codoon.gps`、春雨计步器 `me.chunyu.Pedometer`、平安人寿 `com.pingan.lifeinsurance`、微博 `com.sina.weibo`、学习强国 `cn.xuexi.android`、乐心健康 `gz.lifesense.weidong`、运动圈 `com.yundongquan.sya`、SG Home `cn.lnts.android.sghome`、博瑞健康 `com.borui.gsjk`、Runner `co.runner.app`、My Pedometer `com.my.mypedometer`、抖音极速版 `com.ss.android.ugc.aweme.lite`、Keep `com.gotokeep.keep`、小米运动健康 `com.xiaomi.hm.health`、淘宝 `com.taobao.taobao`、京东 `com.jingdong.app.mall` |
+| `SENSOR_LISTENER` | 钉钉 `com.alibaba.android.rimet`、QQ `com.tencent.mobileqq`、OPPO 健康 `com.heytap.health`（专属：`SportHealthDataAPI` 数据引擎） |
+| `SENSOR` | 华为运动健康 `com.huawei.health`（专属：`SportBasicInfo` getter）、悦动圈 `com.yuedong.sport`（专属：`ServiceAutoStep.onStepDetectAdd`）、拼多多 `com.xunmeng.pinduoduo`、WalkMonkey `com.qsmy.walkmonkey`、平安健康 `com.pa.health`、乐动力 `cn.ledongli.ldl`、平安 PAPD `com.pingan.papd`、三星健康 `com.sec.android.app.shealth`、咕咚 `com.codoon.gps`、春雨计步器 `me.chunyu.Pedometer`、平安人寿 `com.pingan.lifeinsurance`、微博 `com.sina.weibo`、学习强国 `cn.xuexi.android`、乐心健康 `gz.lifesense.weidong`、运动圈 `com.yundongquan.sya`、SG Home `cn.lnts.android.sghome`、博瑞健康 `com.borui.gsjk`、Runner `co.runner.app`、My Pedometer `com.my.mypedometer`、抖音极速版 `com.ss.android.ugc.aweme.lite`、Keep `com.gotokeep.keep`、小米运动健康 `com.xiaomi.hm.health`、淘宝 `com.taobao.taobao`、京东 `com.jingdong.app.mall` |
 
 完整清单与顺序同时维护在：
 
@@ -161,7 +164,7 @@ flowchart LR
 # 本地配置 SDK 路径（不要提交）
 echo "sdk.dir=/path/to/android-sdk" > local.properties
 
-./gradlew :app:testDebugUnitTest   # 14 项 JVM 单测
+./gradlew :app:testDebugUnitTest   # 31 项 JVM 单测
 ./gradlew :app:lintDebug           # Android lint
 ./gradlew :app:assembleDebug       # Debug APK
 ./gradlew :app:assembleRelease     # R8 压缩后的 Release APK（约 5 MB）
@@ -178,7 +181,7 @@ Release 签名（可选）：通过环境变量或 `local.properties` 提供，�
 
 未配置时 Release 包回退为 debug 签名并打印警告，仅用于本地验证。
 
-版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `2 / 1.0.1`（与 `module.prop` 一致）。
+版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `3 / 1.1.0`（与 `module.prop` 一致）。
 
 ### 远程偏好键
 
@@ -186,14 +189,21 @@ Release 签名（可选）：通过环境变量或 `local.properties` 提供，�
 
 | 键 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `default.m` / `app.<pkg>.m` | Int | `100` | 步数基数 / 倍率 |
-| `default.max` / `app.<pkg>.max` | Int | `80000` | 步数上限 |
-| `default.auto` / `app.<pkg>.auto` | Bool | `true` | `true` 自动阶梯，`false` 倍率 |
-| `default.on` / `app.<pkg>.on` | Bool | `true` | 是否改写 |
-| `default.end` / `app.<pkg>.end` | Int | `23` | 截止小时（0–24） |
+| `m` | Int | `100` | 基数 / 倍率 / 固定值（`REPLACE` 允许到 1,000,000） |
+| `max` | Int | `80000` | 单值上限 / 默认预算 |
+| `auto` | Bool | `true` | 旧模式字段；`mode` 缺省时映射为 AUTO / MULTIPLY |
+| `on` | Bool | `true` | 是否改写 |
+| `end` | Int | `23` | 截止小时（0–24） |
+| `mode` | String | 继承 `auto` | `multiply` / `add` / `auto` / `replace` |
+| `delivery` | String | `rewrite` | `rewrite` 改值 / `replace` 接管事件源 |
+| `dailyLimit` | Int | 同 `max` | 每日预算 |
+| `jitter` | Int | `100` | 每日随机额度上限（0 关闭） |
+| `cadence` | Int | `0` | 接管模式步频（步/分钟，0 = 60） |
+| `simulate` | String | `off` | `off` / `imu` / `full`（虚拟传感器 + IMU） |
 | `pref_sync_time` | Long | — | 最近一次写入时间戳 |
 
-目标应用读取时优先 `app.<pkg>.m`（不存在则回退 `default.*`）。
+每个键同时支持 `default.<key>` 与 `app.<pkg>.<key>`；目标应用有任意 `app.<pkg>.*` 时优先使用，否则回退 `default.*`。
+读取优先级：libxposed 远程偏好 > `/data/local/tmp/sporteditor_config.json`（2s TTL）> 默认值。
 
 ## 仓库结构
 
@@ -207,14 +217,16 @@ sporteditor/
 │       │   ├── AndroidManifest.xml      # Activity + 旧版 Xposed meta-data
 │       │   ├── java/io/github/uuapi/sporteditor/
 │       │   │   ├── SportEditorApp.kt    # UiKit.initialize()
-│       │   │   ├── core/                # StepConfig · StepEngine · ConfigKeys · ConfigCodec
-│       │   │   ├── module/              # SportEditorModule · RemoteConfig · ModuleLog
-│       │   │   ├── hook/                # SensorHooks · WeChatHook · AlipayHook · HookInstaller
-│       │   │   ├── target/              # TargetApp · TargetCatalog（29 个目标）
+│       │   │   ├── core/                # StepConfig · StepModes · StepEngine · ConfigKeys · ConfigCodec · HandleTypeMap · ImuSynth
+│       │   │   ├── module/              # SportEditorModule · RemoteConfig · TargetContext · ModuleLog
+│       │   │   ├── hook/                # SensorHooks · SensorRegistry · SensorDelivery · VirtualSensorProvider · DailyStateStore · WeChatHook · AlipayHook · HookInstaller
+│       │   │   │   └── target/          # YueDongHook · WeChatStepHook · HuaweiHealthHook · OppoHealthHook · TargetHooks
+│       │   │   ├── health/              # HealthConnectWriter（T6）
+│       │   │   ├── target/              # TargetApp · TargetCatalog（29 个目标 · 4 个专属 Hook）
 │       │   │   └── ui/                  # MainActivity · SettingsRepository · screens · components
 │       │   ├── resources/META-INF/xposed/  # module.prop · java_init.list · scope.list
 │       │   └── res/                     # 字符串、主题、向量图标
-│       └── test/java/…                  # StepEngineTest · TargetCatalogTest
+│       └── test/java/…                  # StepEngineTest · DailyStepEngineTest · TargetCatalogTest · SupportTest
 ├── docs/                                # 架构 · Hook 协议 · 移植指南 · 设计体系 · 来源说明
 ├── .github/                             # CI、Release、Issue 模板
 ├── update.json                          # LSPosed 仓库更新清单
@@ -233,9 +245,11 @@ sporteditor/
 
 ### 已知限制
 
-- libxposed remote preferences 在部分实现中是内存态：设备重启后、在打开设置 App 之前，目标进程会回退到默认参数；打开 App 后会自动重新推送全部本地设置（`SettingsRepository.pushAll`）。
-- 微信计步文件格式随版本变化，`WeChatHook` 仅在能读出 Java 序列化数字对象时生效。
-- 合成事件注入使用原模块沿用的 handle `5`，在传感器槽位不同的设备上可能无效，不影响正常传感器改写。
+- libxposed remote preferences 在部分实现中是内存态：设备重启后、在打开设置 App 之前，目标进程会回退到默认参数；打开 App 后会自动重新推送全部本地设置（`SettingsRepository.pushAll`），也可用 `/data/local/tmp/sporteditor_config.json` 作为兜底。
+- 微信专属 Hook 绑定了 8.0.72–8.0.80 的混淆类名（`com.tencent.mm.plugin.sport.model.{c0,g,m}`），版本变化时自动退回通用传感器 Hook 与文件补丁。
+- 华为模型层 Hook 需要类 `SportBasicInfo` 存在；OPPO 数据引擎 Hook 为版本相关的尽力而为实现，两者失败时都不影响通用传感器 Hook。
+- 虚拟传感器（`simulate = full`）依赖反射填充 `Sensor` 字段，个别 ROM 可能不生效并自动回退真实传感器。
+- Health Connect 需要 Android 14+ 或已安装 Health Connect，且用户授予 `WRITE_STEPS` 权限；写入的是「默认上限 `max`」作为今日步数。
 
 ## 许可与致谢
 
