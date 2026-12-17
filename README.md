@@ -116,7 +116,7 @@ flowchart LR
 2. 合成事件注入仅在 `auto = true` 时运行，且 `tick` 超过 `max` 后归零，避免 100ms 一次的数值无限增长。
 3. 所有 Hook 回调内的异常被捕获并记录日志，不会向目标应用抛出。
 
-更细的协议见 [docs/hook-protocol.md](docs/hook-protocol.md)。
+更细的协议见 [docs/hook-protocol.md](docs/hook-protocol.md)；同类项目新 Hook 方法与本仓库的移植路线见 [docs/hook-porting-guide.md](docs/hook-porting-guide.md)。
 
 ## 目标应用
 
@@ -215,7 +215,7 @@ sporteditor/
 │       │   ├── resources/META-INF/xposed/  # module.prop · java_init.list · scope.list
 │       │   └── res/                     # 字符串、主题、向量图标
 │       └── test/java/…                  # StepEngineTest · TargetCatalogTest
-├── docs/                                # 架构 · Hook 协议 · 设计体系
+├── docs/                                # 架构 · Hook 协议 · 移植指南 · 设计体系 · 来源说明
 ├── .github/                             # CI、Release、Issue 模板
 ├── update.json                          # LSPosed 仓库更新清单
 ├── CHANGELOG.md

@@ -2,6 +2,12 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### 文档
+- 新增 [docs/hook-porting-guide.md](docs/hook-porting-guide.md)「可移植文档：步数 Hook 新技术移植指南」：汇总 2026 年同类项目的 8 项可移植技术（T1 handle→type 映射、T2 监听器接管与合成事件直投、T3 每日预算计数、T4 应用专属 Hook、T5 虚拟传感器与 IMU、T6 Health Connect、T7 libxposed 102 工程细节、T8 配置通道），附代码骨架、落点文件、配置键表、测试矩阵与移植检查清单。
+- README 增加移植指南入口。
+
 ## [v1.0.1] — 源码来源说明与致谢
 
 ### 变更
