@@ -1,0 +1,28 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        // Mochi Compose is pulled transitively by uikit; keep an independent Central mirror
+        // ahead of JitPack because JitPack's Central mirror may lag new releases.
+        maven {
+            url = uri("https://mirrors.cloud.tencent.com/nexus/repository/maven-public")
+            content { includeGroup("io.github.feice11") }
+        }
+        mavenCentral()
+        maven {
+            url = uri("https://jitpack.io")
+            content { includeGroup("com.github.uuapi") }
+        }
+    }
+}
+
+rootProject.name = "sporteditor"
+include ':app'

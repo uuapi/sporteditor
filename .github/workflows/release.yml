@@ -1,0 +1,79 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g. v1.0.0)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      # Optional repository secrets for a stable signing key. Without them the release APK
+      # is debug-signed and cannot be installed over a build made elsewhere.
+      SPORTEDITOR_KEYSTORE_BASE64: ${{ secrets.SPORTEDITOR_KEYSTORE_BASE64 }}
+      SPORTEDITOR_STORE_PASSWORD: ${{ secrets.SPORTEDITOR_STORE_PASSWORD }}
+      SPORTEDITOR_KEY_ALIAS: ${{ secrets.SPORTEDITOR_KEY_ALIAS }}
+      SPORTEDITOR_KEY_PASSWORD: ${{ secrets.SPORTEDITOR_KEY_PASSWORD }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: version
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          name="${tag#v}"
+          # Monotonic versionCode: commit count keeps local and CI builds increasing.
+          code="$(git rev-list --count HEAD)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK packages
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort | tail -1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode signing keystore
+        if: env.SPORTEDITOR_KEYSTORE_BASE64 != ''
+        run: echo "$SPORTEDITOR_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/sporteditor.keystore"
+
+      - name: Build release APK
+        env:
+          SPORTEDITOR_VERSION_CODE: ${{ steps.version.outputs.code }}
+          SPORTEDITOR_VERSION_NAME: ${{ steps.version.outputs.name }}
+          SPORTEDITOR_STORE_FILE: ${{ env.SPORTEDITOR_KEYSTORE_BASE64 != '' && format('{0}/sporteditor.keystore', runner.temp) || '' }}
+        run: bash ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: 运动修改器 ${{ steps.version.outputs.name }}
+          generate_release_notes: true
+          files: |
+            app/build/outputs/apk/release/app-release.apk
+            update.json

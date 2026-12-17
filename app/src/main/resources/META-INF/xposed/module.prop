@@ -1,0 +1,9 @@
+name=运动修改器
+description=修改目标应用的运动步数 —— 传感器 Hook、微信计步文件、支付宝计步 SDK 三套策略；COUI / Miuix 双皮肤设置界面
+version=1.0.0
+versionCode=1
+author=uuapi
+minApiVersion=102
+targetApiVersion=102
+staticScope=true
+exceptionMode=protective

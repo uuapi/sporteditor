@@ -1,0 +1,45 @@
+SportEditor (运动修改器)
+Copyright (C) 2026 uuapi
+
+This program is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+this program. If not, see <https://www.gnu.org/licenses/>.
+
+-------------------------------------------------------------------------------
+
+Third-party components
+----------------------
+
+SportEditor builds on the following open-source projects. Their own licenses
+apply to their code and assets:
+
+  - UI Kit (uikit) — Copyright (C) 2026 uuapi, GPL-3.0
+      https://github.com/uuapi/uikit
+      Provides UiKitTheme, appearance pipeline, settings rows, settings grid,
+      floating capsule bar, first-run guide and the COUI / Miuix bridges.
+  - COUI-Kit (io.github.itoseo:coui-material3, io.github.itoseo:coui-icons) — MPL-2.0
+      ColorOS-style Compose components, shapes and icons.
+  - Miuix (top.yukonga.miuix.kmp:miuix-ui / miuix-preference / miuix-icons) — Apache-2.0
+      HyperOS-style Compose components, preferences and icons.
+  - Mochi Compose (io.github.feice11:mochi-*) — Apache-2.0 (pulled transitively by uikit;
+      not used by SportEditor screens, but linked into the APK).
+  - MaterialKolor (com.materialkolor:material-kolor) — Apache-2.0
+      Dynamic Color / Material palette engine used by uikit's theme pipeline.
+  - Liquid (io.github.fletchmckee.liquid:liquid-android) — Apache-2.0
+      Real-time blur backdrop used by the frosted floating bar.
+  - libxposed API / service (io.github.libxposed:api, io.github.libxposed:service) — Apache-2.0
+      Modern Xposed module API (API 102) and the service bridge used to write
+      remote preferences from the manager app.
+  - AndroidX (Compose, Activity, Core) — Apache-2.0
+  - Material Symbols icons (Apache-2.0), copied from the uikit sample app
+  - JUnit 4 — EPL-1.0 (test only)
+
+The hook strategies and the settings data model are a clean-room reimplementation
+inspired by the behaviour of "运动修改器 2.5.1" (name.caiyao.sporteditor).

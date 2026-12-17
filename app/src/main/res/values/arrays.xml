@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kept in sync with app/src/main/resources/META-INF/xposed/scope.list -->
+    <string-array name="xposed_scope">
+        <item>com.tencent.mm</item>
+        <item>com.huawei.health</item>
+        <item>com.alibaba.android.rimet</item>
+        <item>com.tencent.mobileqq</item>
+        <item>com.yuedong.sport</item>
+        <item>com.xunmeng.pinduoduo</item>
+        <item>com.qsmy.walkmonkey</item>
+        <item>com.pa.health</item>
+        <item>cn.ledongli.ldl</item>
+        <item>com.pingan.papd</item>
+        <item>com.sec.android.app.shealth</item>
+        <item>com.codoon.gps</item>
+        <item>me.chunyu.Pedometer</item>
+        <item>com.pingan.lifeinsurance</item>
+        <item>com.sina.weibo</item>
+        <item>com.eg.android.AlipayGphone</item>
+        <item>cn.xuexi.android</item>
+        <item>gz.lifesense.weidong</item>
+        <item>com.yundongquan.sya</item>
+        <item>cn.lnts.android.sghome</item>
+        <item>com.borui.gsjk</item>
+        <item>co.runner.app</item>
+        <item>com.my.mypedometer</item>
+        <item>com.ss.android.ugc.aweme.lite</item>
+        <item>com.gotokeep.keep</item>
+        <item>com.xiaomi.hm.health</item>
+        <item>com.heytap.health</item>
+        <item>com.taobao.taobao</item>
+        <item>com.jingdong.app.mall</item>
+    </string-array>
+</resources>

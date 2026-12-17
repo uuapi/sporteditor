@@ -1,0 +1,153 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+// ---------------------------------------------------------------------------
+// Version
+//
+// CI resolves both values from git (see .github/workflows/android.yml) and passes
+// them in as SPORTEDITOR_VERSION_CODE / SPORTEDITOR_VERSION_NAME; a local build can
+// use -Psporteditor.versionCode=... / -Psporteditor.versionName=... instead.
+// ---------------------------------------------------------------------------
+def resolvedVersionCode = (System.getenv("SPORTEDITOR_VERSION_CODE")
+        ?: findProperty("sporteditor.versionCode")?.toString())
+        ?.toInteger() ?: 1
+
+def resolvedVersionName = (System.getenv("SPORTEDITOR_VERSION_NAME")
+        ?: findProperty("sporteditor.versionName")?.toString())
+        ?.takeIf { it.isNotBlank() } ?: "1.0.0"
+
+// ---------------------------------------------------------------------------
+// Signing
+//
+// A stable key is required for release builds: with the debug key every machine
+// produces a differently signed APK and Android refuses to install an update.
+// Provide the key through environment variables (CI) or local.properties
+// (never commit it):
+//
+//   SPORTEDITOR_STORE_FILE      / sporteditor.storeFile
+//   SPORTEDITOR_STORE_PASSWORD  / sporteditor.storePassword
+//   SPORTEDITOR_KEY_ALIAS       / sporteditor.keyAlias
+//   SPORTEDITOR_KEY_PASSWORD    / sporteditor.keyPassword
+// ---------------------------------------------------------------------------
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+
+def secret = { String envName, String propName ->
+    def value = System.getenv(envName)
+    if (value == null || value.isEmpty()) {
+        value = localProperties.getProperty(propName)
+    }
+    return value?.toString()?.takeIf { !it.isEmpty() }
+}
+
+def keystorePath = secret("SPORTEDITOR_STORE_FILE", "sporteditor.storeFile")
+def keystorePassword = secret("SPORTEDITOR_STORE_PASSWORD", "sporteditor.storePassword")
+def keystoreAlias = secret("SPORTEDITOR_KEY_ALIAS", "sporteditor.keyAlias")
+def keystoreKeyPassword = secret("SPORTEDITOR_KEY_PASSWORD", "sporteditor.keyPassword")
+
+def signingValues = [keystorePath, keystorePassword, keystoreAlias]
+def partiallyConfigured = signingValues.any { it != null } && signingValues.any { it == null }
+if (partiallyConfigured) {
+    throw new GradleException(
+            "SportEditor: release signing is partially configured. Set SPORTEDITOR_STORE_FILE, " +
+                    "SPORTEDITOR_STORE_PASSWORD and SPORTEDITOR_KEY_ALIAS together, or none of them.")
+}
+
+android {
+    namespace = "io.github.uuapi.sporteditor"
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+    buildToolsVersion = "37.0.0"
+
+    defaultConfig {
+        applicationId = "io.github.uuapi.sporteditor"
+        minSdk = 31
+        targetSdk = 35
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
+        vectorDrawables {
+            useSupportLibrary = true
+        }
+    }
+
+    def releaseStoreFile = keystorePath != null ? rootProject.file(keystorePath) : null
+    def hasReleaseKeystore = releaseStoreFile?.exists() == true && keystorePassword != null && keystoreAlias != null
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = keystorePassword
+                keyAlias = keystoreAlias
+                keyPassword = keystoreKeyPassword ?: keystorePassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                logger.warn("SportEditor: no release keystore configured; release APK will be debug-signed.")
+                signingConfig = signingConfigs.getByName("debug")
+            }
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    kotlin {
+        compilerOptions {
+            jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        }
+    }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}
+
+dependencies {
+    // Design system: COUI (ColorOS) + Miuix (HyperOS) native components from uuapi/uikit.
+    implementation 'com.github.uuapi:uikit:0.5.3'
+    implementation platform('androidx.compose:compose-bom:2026.09.00')
+    implementation 'androidx.compose.material3:material3:1.5.0'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.core:core-ktx:1.19.1'
+
+    // Direct handles on the two native design libraries exposed by uikit.
+    implementation 'io.github.itoseo:coui-material3:17.0.1'
+    implementation 'io.github.itoseo:coui-icons:17.0.1'
+    implementation 'top.yukonga.miuix.kmp:miuix-ui:0.9.4'
+    implementation 'top.yukonga.miuix.kmp:miuix-preference:0.9.4'
+    implementation 'top.yukonga.miuix.kmp:miuix-icons:0.9.4'
+
+    // libxposed API 102: provided at runtime by LSPosed, never packaged.
+    compileOnly 'io.github.libxposed:api:102.0.0'
+    // XposedServiceHelper for writing remote preferences from the manager activity.
+    implementation 'io.github.libxposed:service:101.0.0'
+
+    testImplementation 'junit:junit:4.13.2'
+}

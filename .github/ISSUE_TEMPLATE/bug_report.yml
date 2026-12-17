@@ -1,0 +1,58 @@
+name: Bug report
+description: 报告模块 Hook 失效、界面异常或崩溃
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先确认：模块已在 LSPosed 中启用、已勾选对应目标应用的作用域，并且目标应用已强停重启。
+  - type: input
+    id: module-version
+    attributes:
+      label: 模块版本
+      description: 设置页「关于 → 版本与许可」里的版本号，或 APK 文件名
+      placeholder: "1.0.0 (1)"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 设备与系统
+      placeholder: "Pixel 8 / Android 15 / LSPosed 1.9.3 (libxposed 102)"
+    validations:
+      required: true
+  - type: dropdown
+    id: skin
+    attributes:
+      label: 当前皮肤
+      options:
+        - COUI
+        - MIUIX
+  - type: input
+    id: target
+    attributes:
+      label: 目标应用与版本
+      placeholder: "微信 8.0.x / 支付宝 10.x / 华为运动健康 …"
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 在「应用」页签为 XX 设置 m=100、max=80000、23:00 截止
+        2. 打开 XX，查看步数
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果与实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志（可选）
+      description: 可在 LSPosed 管理器日志中筛选 `SportEditor`，或执行 `adb logcat -s SportEditor`
+      render: text

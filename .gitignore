@@ -1,0 +1,27 @@
+# Gradle
+.gradle/
+build/
+**/build/
+.kotlin/
+
+# Local SDK / signing configuration — never commit
+local.properties
+autosign.properties
+*.keystore
+*.jks
+*.p12
+signing.properties
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+captures/
+.externalNativeBuild/
+.cxx/
+
+# OS / logs
+.DS_Store
+Thumbs.db
+*.log

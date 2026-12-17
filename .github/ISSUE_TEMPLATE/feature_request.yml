@@ -1,0 +1,32 @@
+name: Feature request
+description: 建议新的目标应用、Hook 策略或界面能力
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题？
+      description: 例如「某应用的运动步数没有变化」「希望应用列表支持排序 / 收藏」
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议的方案
+      description: 如果是新增目标应用，请尽量附上包名、版本号，以及计步 SDK 的类名 / 方法名线索
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的替代方案
+    validations:
+      required: false
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 范围确认
+      options:
+        - label: 该建议只用于个人学习 / 自用设备，不涉及绕过付费、返现或保险理赔等场景
+          required: true
