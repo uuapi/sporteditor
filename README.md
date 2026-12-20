@@ -4,10 +4,10 @@
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![libxposed API](https://img.shields.io/badge/libxposed-API%20102-6f42c1.svg)](https://github.com/libxposed/api)
 [![minSdk](https://img.shields.io/badge/minSdk-31-3ddc84.svg)](#兼容性)
-[![UI](https://img.shields.io/badge/UI-COUI%20%C2%B7%20Miuix-ff6a00.svg)](docs/design-system.md)
+[![UI](https://img.shields.io/badge/UI-apkuikit%20%C2%B7%204%20skins-ff6a00.svg)](docs/design-system.md)
 
 > 基于 **LSPosed libxposed API 102** 的运动计步改装模块，包名 `io.github.uuapi.sporteditor`。
-> 界面直接复刻 [uuapi/uikit](https://github.com/uuapi/uikit) 的 **COUI（ColorOS 风格）** 与 **Miuix（HyperOS 风格）** 两套原生 Compose 组件库，并沿用其 `AppearanceSettings` + MaterialKolor 配色管线。
+> 界面基于 [uuapi/apkuikit](https://github.com/uuapi/apkuikit) 0.11.0 的 **COUI（ColorOS）**、**MIUIX（HyperOS）**、**Mochi（iOS 26 液态玻璃）** 与 **Material 3** 四套真实原生 Compose 皮肤，并沿用其 `AppearanceSettings` + MaterialKolor 配色管线。
 
 ---
 
@@ -21,7 +21,7 @@
 | --- | --- | --- |
 | 包名 | `name.caiyao.sporteditor` | `io.github.uuapi.sporteditor` |
 | 框架 | Xposed API 82（`de.robv.android.xposed`） | LSPosed libxposed API 102（`io.github.libxposed`） |
-| 语言 / 界面 | Java + AppCompat | Kotlin + Jetpack Compose（COUI / Miuix，来自 `uuapi/uikit`） |
+| 语言 / 界面 | Java + AppCompat | Kotlin + Jetpack Compose（apkuikit 四皮肤：COUI / MIUIX / Mochi / Material） |
 | 配置同步 | Xposed 传统偏好与广播 | 本地 `SharedPreferences` + libxposed remote preferences（`XposedServiceHelper`） |
 | 目标与策略 | 传感器 `dispatchSensorEvent` Hook、加速度计 / 计步器改写、微信计步文件、支付宝计步 SDK | 沿用同一思路并扩展到 31 个目标应用，拆分为 `SENSOR` / `SENSOR_LISTENER` / `WECHAT` / `ALIPAY` 四类策略 |
 | 参数模型 | `m` / `max` / `is_auto` / `is_on` / `end_time` | `StepConfig(m, max, auto, enabled, endHour)`，语义一致并做归一化 |
@@ -29,7 +29,7 @@
 补充说明：
 
 - 除原仓库源码外，本仓库还参考了「运动修改器 2.5.1」发布版 APK 的静态分析结果（详见 `rea_work/运动修改器_2.5.1_APK分析报告.md`），用于补全目标应用清单与配置语义。
-- **许可提示**：原仓库 `YiuChoi/SportEditor` **未随附 LICENSE 文件**。本仓库对上游作者蔡小木及原项目致以感谢；本仓库新增的 Kotlin / Compose 代码、文档与工程配置按 **GPL-3.0** 发布（同时受 `uuapi/uikit` 的 GPL-3.0 依赖约束）。若原作者对复用或署名方式有异议，请通过 Issues 联系，我们会及时调整署名或移除相关衍生内容。
+- **许可提示**：原仓库 `YiuChoi/SportEditor` **未随附 LICENSE 文件**。本仓库对上游作者蔡小木及原项目致以感谢；本仓库新增的 Kotlin / Compose 代码、文档与工程配置按 **GPL-3.0** 发布（同时受 `uuapi/apkuikit` 的 GPL-3.0 依赖约束）。若原作者对复用或署名方式有异议，请通过 Issues 联系，我们会及时调整署名或移除相关衍生内容。
 - 更详细的来源梳理、保留内容与重写内容见 [docs/provenance.md](docs/provenance.md)。
 
 ---
@@ -53,7 +53,8 @@
 | libxposed 102 细节（T7） | `onPackageReady` 入口、`PROP_CAP_REMOTE` 能力检测、`ExceptionMode.PROTECTIVE`、热重载保存 handle 映射 |
 | 配置通道（T8） | 配置读取优先级：libxposed 远程偏好 → `Settings.Secure` 的 `sporteditor_config`（JSON，目标进程 `ContentResolver` 免权限读取，1s TTL 缓存）→ 内置默认值；设置页「概览 → 配置通道」可经 root 一键发布并回读校验；Hook 侧有 500ms 解析快照缓存 |
 | 微信计步文件 / 支付宝 SDK | 保留原策略：`MicroMsg/*stepcounter.cfg` 序列化回写；`SyncRequestBuilder.dailyCount(int)` 与 `PedometerAgent.readDailyStep()` |
-| 双皮肤设置界面 | COUI / Miuix 一键切换，支持配色模式、15 个主色种子、9 种调色板、3 档对比度、磨砂玻璃底栏 |
+| 四皮肤设置界面（v1.4.0） | 基于 apkuikit 0.11.0 重构：COUI / MIUIX / Mochi / Material 一键切换，配色模式、15 个主色种子、9 种调色板、3 档对比度、磨砂玻璃底栏；旧 `uiStyle` 偏好自动迁移，切换皮肤保留当前页签与滚动位置 |
+| apkuikit 素材重构（v1.4.0） | **外壳** `ApkUiScaffold`（统一标题 / 返回 / 动作 / 底栏 / 900dp 限宽）；**应用页** `ListDetailTemplate` 自适应双栏 + `StyleSearchField` + `StyleFilterChipRow`；**概览** `ApkUiPullRefresh`、`ClickSparkBox` + `SpotlightCard` + `AuroraBackground` + `GradientText` + `ShimmerText`、`SettingsCategoryGrid`、`AnimatedNumber` 指标、`ActionBottomSheet` 工具面板、`ConfirmDialog`、`ApkUiState` / `AsyncContent` / `SkeletonList` 诊断、`ApkUiNotice`、`SegmentedTabs` + `DotGridBackground` + `WaveChart`；**输入** `StyleStepper`（步进）+ `StyleSlider`（滑杆）；**外观** `MovingBorderBox` 预览卡 + `ApkUiAvatar` + `Pill`；**关于** `AboutTemplate`；**动效** `ClickSparkBox`、`SpotlightCard`、`AuroraBackground`、`MovingBorderBox`、`DotGridBackground`、`GradientText`、`ShimmerText`、`AnimatedNumber`；**反馈** `ToastHost` 替代系统 Toast |
 | 安全默认 | 所有应用默认关闭（`enabled = false`），在 LSPosed 作用域之外还需显式开启默认开关或单应用开关才会改写；旧版已写入 `default.on=true` 的用户配置不受影响 |
 | 完整工程化 | Gradle 9.7.1 构建、40 项 JVM 单测、lint 0 error、R8 release 构建、GitHub Actions CI 与 release 流程；OPPO Pad 3（Android 16 / LSPosed 2.2.2）真机端到端验证通过（见 [docs/device-verification.md](docs/device-verification.md)） |
 
@@ -61,18 +62,20 @@
 
 设置界面完全由真实原生组件驱动，而不是换色模拟：
 
-| 皮肤（`UiStyle`） | 原生组件库 | 视觉要点 |
+| 皮肤（`ApkUiStyle`） | 原生组件库（经 apkuikit 0.11.0 桥接） | 视觉要点 |
 | --- | --- | --- |
 | `COUI` | [COUI-Kit](https://github.com/itoseo/COUI-Kit) 17.0.1（`coui-material3` / `coui-icons`，MPL-2.0） | ColorOS 连续圆角、凝光表面、弹性按压 |
 | `MIUIX` | [Miuix](https://github.com/compose-miuix-ui/miuix) 0.9.4（`miuix-ui` / `miuix-preference` / `miuix-icons`，Apache-2.0） | HyperOS 大圆角卡片、响应曲线与触感 |
+| `MOCHI` | [Mochi Compose](https://github.com/feice11/mochi) 0.5.0（`mochi-compose` / `mochi-ios` / `mochi-icons`，Apache-2.0） | iOS 26 液态玻璃、真实 `MochiListRow` / `MochiSwitch` / `MochiSheet` / `MochiDropdown` |
+| `MATERIAL` | AndroidX Material 3 1.5.0 | 原生 `ListItem` / `Switch` / `FilledTonalButton` / `DropdownMenu` |
 
-三个页签共用一套组件桥接（来自 `com.github.uuapi:uikit:0.5.3`）：
+三个页签共用一套组件桥接（来自 `com.github.uuapi:apkuikit:0.11.0`，四种原生库由 apkuikit 以 `api` 传递依赖，无需单独声明）：
 
 - **概览**：连接状态、目标总数 / 生效数、默认 `m` / `dailyLimit`、默认策略开关（默认关闭）、模式 / 抖动 / 跨天归零 / 截止时间、配置通道（Settings.Secure 发布、复制 / 导入 JSON）、诊断（读取目标状态 / 复制日志）、Health Connect 同步、策略分布波线图。
 - **应用**：按策略分组的目标应用列表、搜索、单应用详情编辑（开关 / 模式 / 步数基数 / 上限 / 截止时间 / 恢复默认）。
 - **外观**：皮肤、配色模式、主色种子、调色板样式、颜色规格、对比度、磨砂玻璃底栏、关于与项目链接。
 
-> 页面骨架使用 uikit 的 `UiKitTheme`、`GroupCard`、`PageColumn`、`SettingsSwitchRow`、`SettingsActionRow`、`FolkDropdownRow`、`KeyColorSwatch`、`FloatingCapsuleBar`、`FirstRunGuide`、`WaveChart`、`StatusTag`、`Pill` 等组件；皮肤切换通过 `movableContentOf` 保留页签、滚动位置与引导状态。
+> 页面由 apkuikit 的 `ApkUiKitTheme`、`ApkUiScaffold`、`GroupCard`、`PageColumn`、`SettingsSwitchRow`、`SettingsActionRow`、`FolkDropdownRow`、`KeyColorSwatch`、`FloatingCapsuleBar`、`FirstRunGuide`、`WaveChart`、`StatusTag`、`Pill` 搭建，并采用 `ListDetailTemplate`、`AboutTemplate`、`StyleSearchField`、`StyleFilterChipRow`、`StyleStepper`、`StyleSlider`、`ActionBottomSheet`、`ConfirmDialog`、`ApkUiNotice`、`ToastHost`、`ApkUiState` / `AsyncContent`、`SettingsCategoryGrid`、`SegmentedTabs`，以及 `SpotlightCard`、`ClickSparkBox`、`AuroraBackground`、`MovingBorderBox`、`DotGridBackground`、`GradientText`、`ShimmerText`、`AnimatedNumber` 等动效组件；皮肤切换通过 `movableContentOf` 保留页签、滚动位置与引导状态。全部素材采用清单见 [docs/design-system.md](docs/design-system.md)。
 
 更多实现说明见 [docs/design-system.md](docs/design-system.md)。
 
@@ -81,7 +84,7 @@
 ```mermaid
 flowchart LR
     subgraph APP["设置 App · io.github.uuapi.sporteditor"]
-        UI["Compose UI<br/>COUI / Miuix"] --> REPO["SettingsRepository<br/>本地 SharedPreferences"]
+        UI["Compose UI<br/>COUI · MIUIX · Mochi · Material"] --> REPO["SettingsRepository<br/>本地 SharedPreferences"]
         UI --> SVC["XposedServiceHelper"]
         REPO -->|"每次写入镜像"| REMOTE["libxposed RemotePreferences<br/>group = sporteditor"]
         SVC --> REMOTE
@@ -156,14 +159,14 @@ flowchart LR
 6. 如需在远程偏好不可用时仍生效（如重启后未打开设置 App）：在「概览 → 配置通道」点击「发布配置到 Settings.Secure」，或执行 `su -c "settings put secure sporteditor_config '<配置 JSON>'"`（该键任意应用可读，Hook 侧 1 秒缓存）。
 7. 如需排查，可在 LSPosed 日志或 `adb logcat -s SportEditor` 中筛选 `SportEditor`。
 
-> 首次启动会展示三页引导（`FirstRunGuide`），之后可在外观页切换 COUI / Miuix 皮肤。
+> 首次启动会展示三页引导（`FirstRunGuide`），之后可在外观页在 COUI / MIUIX / Mochi / Material 四套皮肤间切换。
 
 ## 构建
 
 要求：
 
 - JDK 17+（CI 使用 21）
-- Android SDK：`platforms;android-37.2`、`build-tools;37.0.0`（COUI-Kit / Miuix 抬高编译 SDK）
+- Android SDK：`platforms;android-37.2`、`build-tools;37.0.0`（apkuikit / COUI-Kit / Miuix 抬高编译 SDK）
 - Gradle 9.7.1（仓库自带 wrapper）
 
 ```bash
@@ -187,7 +190,7 @@ Release 签名（可选）：通过环境变量或 `local.properties` 提供，�
 
 未配置时 Release 包回退为 debug 签名并打印警告，仅用于本地验证。
 
-版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `6 / 1.3.1`（与 `module.prop` 一致）。
+版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `7 / 1.4.0`（与 `module.prop` 一致）。
 
 ### 远程偏好键
 
@@ -217,20 +220,20 @@ Release 签名（可选）：通过环境变量或 `local.properties` 提供，�
 ```text
 sporteditor/
 ├── app/
-│   ├── build.gradle                     # AGP 9.1 · Kotlin 2.4 · uikit 0.5.3 · libxposed 102
+│   ├── build.gradle                     # AGP 9.1 · Kotlin 2.4 · apkuikit 0.11.0 · libxposed 102
 │   ├── proguard-rules.pro               # 保留模块入口与 Hook 类
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml      # Activity + 旧版 Xposed meta-data
 │       │   ├── java/io/github/uuapi/sporteditor/
-│       │   │   ├── SportEditorApp.kt    # UiKit.initialize()
+│       │   │   ├── SportEditorApp.kt    # ApkUiKit.initialize()
 │       │   │   ├── core/                # StepConfig · StepModes · StepEngine · ConfigKeys · ConfigCodec · ConfigJson · ActivityRhythm · HealthSessionPlanner · HandleTypeMap · ImuSynth
 │       │   │   ├── module/              # SportEditorModule · RemoteConfig（SecureConfigSource）· SecureConfigPublisher · Diagnostics · TargetContext · ModuleLog
 │       │   │   ├── hook/                # SensorHooks · SensorRegistry · StepSource · StepDelivery · VirtualSensorProvider · SelfHiding · DailyStateStore · WeChatHook · AlipayHook · HookInstaller
 │       │   │   │   └── target/          # YueDongHook · WeChatStepHook · HuaweiHealthHook · OppoHealthHook · TargetHooks
 │       │   │   ├── health/              # HealthConnectWriter（T6）
 │       │   │   ├── target/              # TargetApp · TargetCatalog（31 个目标 · 4 个专属 Hook）
-│       │   │   └── ui/                  # MainActivity · SportEditorTileService · SettingsRepository · screens · components
+│       │   │   └── ui/                  # MainActivity（ApkUiScaffold 外壳）· SportEditorTileService · SettingsRepository · Toast（LocalToastHost）· UrlOpener · screens（Overview · Apps · Appearance · About）· components（StepperRow · SliderRow · StatTile）
 │       │   ├── resources/META-INF/xposed/  # module.prop · java_init.list · scope.list
 │       │   └── res/                     # 字符串、主题、向量图标
 │       └── test/java/…                  # StepEngineTest · DailyStepEngineTest · RhythmAndHealthTest · TargetCatalogTest · SupportTest
@@ -262,12 +265,12 @@ sporteditor/
 - 诊断功能（读取目标状态、抓取日志）与配置发布到 `Settings.Secure` 依赖 root（`su`）；无 root 时提示失败，不影响远程偏好主通道。
 - 快捷设置磁贴切换的是「默认启用」开关，已单独配置的应用覆盖不受影响；磁贴服务需要系统支持 QS_TILE（Android 7+ 均支持）。
 - `SelfHiding` 仅过滤 Java 层包列表与 `Throwable.getStackTrace`，不处理 native 检测、`Thread.getAllStackTraces()`、`/proc` 扫描、设备指纹以及直接 `getPackageInfo` 查询；属于降低风险的轻量措施。
-- 已在 OPPO Pad 3（Android 16 / API 36，LSPosed 2.2.2 / API 102）用测试目标 `com.my.mypedometer` 完成核心链路真机验证（注入、透传、REWRITE、REPLACE + 活动节律 + 每日预算 + 50Hz IMU / 气压、虚拟传感器注册、关闭恢复、自隐藏列表过滤）；详见 [docs/device-verification.md](docs/device-verification.md)。Health Connect 写入、依赖 root 的 `Settings.Secure` 发布 / 诊断、快捷磁贴点击、配置剪贴板导入导出与专属 Hook 尚未真机覆盖。
+- 已在 OPPO Pad 3（Android 16 / API 36，LSPosed 2.2.2 / API 102）用测试目标 `com.my.mypedometer` 完成核心链路真机验证（注入、透传、REWRITE、REPLACE + 活动节律 + 每日预算 + 50Hz IMU / 气压、虚拟传感器注册、关闭恢复、自隐藏列表过滤）；v1.4.0 界面重构另在 OPD2415 上完成四皮肤切换、双栏列表详情、工具面板、诊断骨架/通知、确认弹窗、Toast、关于页与滑杆/步进器冒烟验证；详见 [docs/device-verification.md](docs/device-verification.md)。Health Connect 写入、依赖 root 的 `Settings.Secure` 发布 / 诊断、快捷磁贴点击、配置剪贴板导入导出与专属 Hook 尚未真机覆盖。
 
 ## 许可与致谢
 
 - **源码来源**：[YiuChoi/SportEditor](https://github.com/YiuChoi/SportEditor)（原作者蔡小木，2016）——本项目的 Hook 思路、目标应用与参数模型源于该同名仓库，原仓库未附 LICENSE 文件，详见上方「源码来源」与 [docs/provenance.md](docs/provenance.md)。
-- **界面组件**：[uuapi/uikit](https://github.com/uuapi/uikit)（GPL-3.0）及其使用的 COUI-Kit（MPL-2.0）、Miuix（Apache-2.0）、MaterialKolor（Apache-2.0）等。
+- **界面组件**：[uuapi/apkuikit](https://github.com/uuapi/apkuikit)（GPL-3.0）及其使用的 COUI-Kit（MPL-2.0）、Miuix（Apache-2.0）、Mochi Compose（Apache-2.0）、MaterialKolor（Apache-2.0）、Liquid（Apache-2.0）等。
 - **运行框架**：LSPosed / libxposed API 102（Apache-2.0）。
 
 本项目新增代码与文档以 **GPL-3.0** 发布，第三方组件许可与完整归属见 [NOTICE](NOTICE)。

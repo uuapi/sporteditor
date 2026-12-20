@@ -4,7 +4,7 @@
 
 ```text
 io.github.uuapi.sporteditor
-├── SportEditorApp                    Application：UiKit.initialize()，只做 COUI-Kit 的全局初始化
+├── SportEditorApp                    Application：ApkUiKit.initialize()，只做 COUI-Kit 的全局初始化
 ├── core/                             纯 Kotlin，无 Android 依赖（除 ConfigCodec 使用 SharedPreferences）
 │   ├── StepConfig                    配置数据类 + 归一化（m / max / auto / enabled / endHour）
 │   ├── StepEngine                    每日预算变换（transformDaily）与旧阶梯算法
@@ -29,10 +29,11 @@ io.github.uuapi.sporteditor
 │   ├── StepDelivery                  活动节律合成投递 + 50Hz IMU 线程 + 每日预算
 │   ├── WeChatHook                    微信 MicroMsg stepcounter 文件补丁线程
 │   └── AlipayHook                    支付宝计步 SDK 两个方法
-└── ui/                               设置 App（Compose + uikit）
+└── ui/                               设置 App（Compose + apkuikit 0.11.0）
     ├── MainActivity                  Activity、XposedServiceHelper 绑定、三页签导航
     ├── SettingsRepository            本地 SharedPreferences 为权威数据源，镜像到 remote prefs
-    ├── AppearancePrefs               外观设置持久化（仅允许 COUI / MIUIX）
+    ├── AppearancePrefs               外观设置持久化（apkuikit 四皮肤；旧 uiStyle 键自动迁移）
+    ├── Toast                         LocalToastHost，全屏共用 ToastHost 状态
     ├── components/Controls.kt        StepperRow、StatTile
     └── screens/                      OverviewScreen · AppsScreen · AppearanceScreen
 ```
@@ -86,7 +87,7 @@ io.github.uuapi.sporteditor
 - 单个 Activity + `AnimatedContent` 三页签，状态用 `rememberSaveable` 保存，皮肤切换由 `UiKitTheme` 内部的 `movableContentOf` 保留。
 - `revision: Int` 是简单的失效标记：设置写入后 `revision++`，依赖它的 `remember(revision)` 重新读取 `SettingsRepository`。
 - 应用详情页使用 `BackHandler` 接管系统返回键；`draft` 状态以 `(packageName, revision)` 为 key，保存后自动从仓库重读。
-- 外观持久化只接受 `UiStyle.COUI` / `UiStyle.MIUIX`，旧数据或非法值回退到 COUI。
+- 外观持久化接受 apkuikit 的四个 `ApkUiStyle`（COUI / MIUIX / MOCHI / MATERIAL）；旧键 `uiStyle` 与旧值（含 `nothing` → MOCHI）自动兼容，未知值回退 COUI。
 
 ## 6. v1.1.0 新增组件（T1–T8）
 
@@ -143,3 +144,19 @@ io.github.uuapi.sporteditor
 - `hook/SensorRegistry.kt`：`VirtualSensorProvider.isMock(sensor)` 为真时，即使框架 `registerListenerImpl` 返回 `false` 也接入 `StepDelivery` 并返回 `true`。
 - `target/TargetApp.kt`：策略描述同步为 v1.3 行为。
 - `docs/device-verification.md`：记录 OPPO Pad 3（Android 16 / LSPosed 2.2.2）测试目标 `com.my.mypedometer` 的验证结果与未覆盖项。
+
+## 10. v1.4.0 设置界面（apkuikit 0.11.0）
+
+| 文件 | 职责 |
+| --- | --- |
+| `ui/MainActivity.kt` | `ApkUiScaffold` 外壳（标题 / 返回 / 快捷开关 / `FloatingCapsuleBar` 底栏 / 900dp 限宽）、`ApkUiKitTheme`、`LocalToastHost` + `ToastHost`、`FirstRunGuide`、根状态（tab / selectedPackage / showAbout）与 `BackHandler` |
+| `ui/Toast.kt` | `LocalToastHost`（`staticCompositionLocalOf<ToastHostState>`） |
+| `ui/UrlOpener.kt` | 共享的外链打开函数 `openExternalUrl` |
+| `ui/AppearancePrefs.kt` | 四皮肤外观持久化（`apkUiStyle` 新键 + 旧 `uiStyle` 兼容） |
+| `ui/SettingsRepository.kt` | 配置仓库；概览下拉刷新调用 `pushAll()`，导入确认调用 `importConfigJson()` |
+| `ui/components/Controls.kt` | `StepperRow` → `StyleStepper`；`SliderRow` → `StyleSlider`；`StatTile` → `styleSurface` + `AnimatedNumber` |
+| `ui/screens/OverviewScreen.kt` | `ApkUiPullRefresh`；Hero（`ClickSparkBox` + `SpotlightCard` + `AuroraBackground` + `ApkUiAvatar` + `GradientText` + `ShimmerText`）；`SettingsCategoryGrid`；四列 / 2×2 指标；默认策略与数值（步进器 + 滑杆）；工具面板（`ActionBottomSheet` + `ConfirmDialog`）；诊断（`ApkUiState` + `AsyncContent` + `SkeletonList` + `ApkUiNotice`）；统计（`SegmentedTabs` + `DotGridBackground` + `WaveChart` + `Pill`） |
+| `ui/screens/AppsScreen.kt` | `StyleSearchField` + `StyleFilterChipRow` + `ListDetailTemplate` / `ListDetailEntry` 自适应双栏；`AppDetail` 参数编辑（`StyleStepper` / `StyleSlider` / `ClickSparkBox` / `ConfirmDialog`） |
+| `ui/screens/AppearanceScreen.kt` | `MovingBorderBox` 当前外观预览、四皮肤与配色下拉、`KeyColorSwatch`、关于入口 |
+| `ui/screens/AboutScreen.kt` | `AboutTemplate` + `AboutLink` + 开源许可 `ConfirmDialog` |
+| `app/build.gradle` | 唯一 UI 依赖 `com.github.uuapi:apkuikit:0.11.0`（依赖树见 `docs/design-system.md` §1） |

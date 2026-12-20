@@ -2,6 +2,48 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v1.4.0] — 基于 uuapi/apkuikit 0.11.0 全面重构设置界面
+
+版本 1.3.1(6) → 1.4.0(7)。依据 [uuapi/apkuikit](https://github.com/uuapi/apkuikit)（0.11.0，2026-12-21 全量重命名版）重构 UI 栈，并把库中的模板、外壳、输入、反馈与动效素材真正接入业务页面。
+
+### 依赖与主题
+- **依赖迁移**：`com.github.uuapi:uikit:0.5.3` → `com.github.uuapi:apkuikit:0.11.0`；移除 6 个显式 COUI / Miuix 坐标（由 apkuikit 以 `api` 统一传递，新增 Mochi Compose 0.5.0、mochi-ios、mochi-icons）；包名 `com.uuapi.uikit` → `com.uuapi.apkuikit`，符号 `UiKit` → `ApkUiKit`、`UiKitTheme` → `ApkUiKitTheme`、`UiStyle` → `ApkUiStyle`、`LocalUiStyle` → `LocalApkUiStyle`、`AppearanceSettings.uiStyle` → `apkUiStyle`。
+- **四套皮肤全部开放**：`AppearancePrefs.supportedSkins = ApkUiStyle.entries`（COUI / MIUIX / Mochi / Material）；持久化键改为 `apkUiStyle` 并兼容旧 `uiStyle`（含旧值 `nothing` → Mochi）。
+
+### 外壳与导航
+- 根布局改用 **`ApkUiScaffold`**：统一标题 / 副标题 / 返回导航 / 右上角动作 / `bottomBar` 插槽与 900dp 限宽居中；标题随「概览 / 应用列表 / 应用详情 / 外观 / 关于」动态切换；宽屏双栏与关于页的返回由根 `BackHandler` 兜底。
+- 概览页右上角新增「默认启用」快捷开关（`StyleIcon` + `IconButton`，写远程偏好并 `ToastHost` 提示）。
+- `FloatingCapsuleBar` 的「应用」项接入 `badge = 生效中数量`；`toast` 经 `LocalToastHost` 注入，`ToastHost` 限制 900dp 宽并置于悬浮底栏与系统导航栏之上。
+- `PageColumn` 统一使用 scaffold 计算出的底部内边距（系统导航栏 inset + 悬浮底栏让位 116dp）。
+
+### 概览页
+- 整页包在 **`ApkUiPullRefresh`** 中：下拉重新推送本地配置到远程偏好（`SettingsRepository.pushAll`）并提示。
+- **`HeroCard`**：`ClickSparkBox` → `SpotlightCard`（触点聚光 + 渐变描边）→ `AuroraBackground`（主题色极光）+ `ApkUiAvatar` + `GradientText` 标题 + `ShimmerText` 副标题 + `StatusTag` / `Pill`。
+- **快捷入口**：`SettingsCategoryGrid`（目标应用 / 外观皮肤 / 配置工具 / 健康同步），`SettingsCategoryEntry` 直接跳转页签或打开工具面板 / 启动健康同步。
+- **指标**：`WindowWidthClass` 自适应（≥840dp 四列一行，否则 2×2）；`StatTile` 改为 `styleSurface` + `styleShapeLg` + **`AnimatedNumber`** 滚动计数。
+- **默认数值**：`StepperRow` → `StyleStepper`（m / 每日预算）；新增 `SliderRow`（`RowTitle` + `RowSummary` + **`StyleSlider`**）用于每日抖动 / 截止时间，松手才写入偏好。
+- **工具面板**：`ActionBottomSheet` + `SheetAction` 合并原「配置通道 / 健康出口 / 诊断」6 个操作（发布 Settings.Secure、复制 / 导入配置 JSON、同步 Health Connect、读取目标状态、复制模块日志）；「导入配置 JSON」改用 **`ConfirmDialog(destructive)`** 二次确认。
+- **诊断**：`ApkUiState` + **`AsyncContent`** + `SkeletonList`（读取中骨架）→ `ApkUiNotice`（可关闭 INFO）；未连接 LSPosed 显示 `ApkUiNotice(WARNING)`。
+- **分布统计**：`SegmentedTabs`（按 Hook 策略 / 按启用状态）+ `DotGridBackground` 点阵动效框住 `WaveChart` + `Pill` 图例/计数。
+
+### 应用页（自适应列表 / 详情）
+- 列表与详情改用 **`ListDetailTemplate`** + `ListDetailEntry`：宽屏（≥840dp）左 340dp 列表 + 右详情双栏，窄屏列表↔详情切换并自带「返回列表」；选中项提升到根以驱动 scaffold 标题 / 返回箭头。
+- 搜索改为 `StyleSearchField`（胶囊搜索、IME 搜索、清除按钮）；新增 **`StyleFilterChipRow`** 单选策略筛选（全部 / 4 类策略），窄屏详情时自动隐藏。
+- 应用详情：`FlowRow` + `Pill` / `StatusTag`；步进器迁移 `StyleStepper`；每日抖动 / 步频上限 / 截止时间改为 `SliderRow` → `StyleSlider`（直接编辑草稿）；保存按钮包在 `ClickSparkBox`；「恢复默认」改用 **`ConfirmDialog(destructive)`**。
+
+### 外观页与关于页
+- 外观页顶部新增 **`MovingBorderBox`** 预览卡（`ApkUiAvatar` + `RowTitle` / `RowSummary` + `Pill` 展示配色模式 / 调色板 / 对比度 / 磨砂底栏）；页面标题与副标题由 scaffold 提供。
+- 新增独立 **`AboutScreen`**（`AboutTemplate` + `AboutLink`：应用图标头像、名称、版本、描述、项目主页 / 源码来源 / 组件库 apkuikit），「开源许可」弹出 `ConfirmDialog` 列出组件许可；根状态 `showAbout` 控制进入 / 返回。
+
+### 输入与通用控件
+- `StepperRow`（`StyleStepper`）与新增 `SliderRow`（`StyleSlider`）位于 `ui/components/Controls.kt`；`StatTile` 使用 `AnimatedNumber`；新增 `ui/UrlOpener.kt` 共享外链打开逻辑。
+- `ToastHost` 替换概览 / 应用详情 / 外观页全部 `android.widget.Toast`（`SportEditorTileService` 非 Compose，保留系统 Toast）。
+
+### 其他
+- 引导文案更新为 31 个目标、四类策略与 apkuikit 四套皮肤 / 双栏布局说明；`strings.xml`、`module.prop` 描述、`README` / `NOTICE` / `docs/design-system.md` / `docs/architecture.md` / `docs/provenance.md` / Issue 模板同步。
+- 版本号 1.4.0(7)；`update.json` 与 `module.prop` 同步；Release APK 约 6.1 MB。
+- 真机冒烟（OPD2415，Material / MIUIX / Mochi 皮肤）：`ApkUiScaffold`、Hero 动效、`SettingsCategoryGrid`、`AnimatedNumber`、`ActionBottomSheet`、`AsyncContent` + `ApkUiNotice`、`ListDetailTemplate` 双栏、`StyleSlider`、`StyleStepper`、`ConfirmDialog`、`ToastHost`、`MovingBorderBox`、`AboutTemplate` 均正常，无崩溃。
+
 ## [v1.3.1] — 真机验证修复：统一流计数边界与虚拟传感器注册放行
 
 在 OPPO Pad 3（OPD2415，Android 16 / API 36，LSPosed 2.2.2 / API 102）完成真机端到端验证，并根据实测修复两处问题。版本 1.3.0(5) → 1.3.1(6)。

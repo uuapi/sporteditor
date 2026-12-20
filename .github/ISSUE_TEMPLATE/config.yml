@@ -3,6 +3,6 @@ contact_links:
   - name: LSPosed / libxposed 文档
     url: https://github.com/libxposed/api
     about: 模块运行依赖 LSPosed API 102，请先确认框架版本满足要求
-  - name: uuapi/uikit
-    url: https://github.com/uuapi/uikit
-    about: 界面组件库（COUI / Miuix 桥接、主题与底栏）的问题请在这里反馈
+  - name: uuapi/apkuikit
+    url: https://github.com/uuapi/apkuikit
+    about: 界面组件库（COUI / Miuix / Mochi / Material 四皮肤桥接、主题与底栏）的问题请在这里反馈

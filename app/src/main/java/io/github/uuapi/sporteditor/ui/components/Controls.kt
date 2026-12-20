@@ -1,43 +1,44 @@
 package io.github.uuapi.sporteditor.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.uuapi.uikit.theme.folkPressScale
+import com.uuapi.apkuikit.RowSummary
+import com.uuapi.apkuikit.RowTitle
+import com.uuapi.apkuikit.StyleSlider
+import com.uuapi.apkuikit.StyleStepper
+import com.uuapi.apkuikit.motion.AnimatedNumber
+import com.uuapi.apkuikit.theme.LocalApkUiStyle
+import com.uuapi.apkuikit.theme.styleShapeLg
+import com.uuapi.apkuikit.theme.styleSurface
 
-/** A settings row with a compact − / value / + stepper, styled with the active skin palette. */
+/**
+ * A settings row backed by apkuikit's skin-aware [StyleStepper]: step buttons come from the
+ * active skin, values are clamped to [min]..[max] with an accessible touch target.
+ */
 @Composable
 fun StepperRow(
     title: String,
     summary: String,
-    value: String,
-    canDecrease: Boolean,
-    canIncrease: Boolean,
-    onDecrease: () -> Unit,
-    onIncrease: () -> Unit,
+    value: Int,
+    min: Int,
+    max: Int,
+    step: Int,
+    onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    valueFormatter: (Int) -> String = { it.toString() },
 ) {
     Row(
         modifier = modifier
@@ -46,78 +47,91 @@ fun StepperRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            RowTitle(title)
             Spacer(Modifier.height(2.dp))
-            Text(
-                summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            RowSummary(summary, small = true)
         }
         Spacer(Modifier.width(12.dp))
-        RoundStepButton(label = "−", enabled = canDecrease, onClick = onDecrease)
-        Text(
-            text = value,
-            modifier = Modifier
-                .widthIn(min = 60.dp)
-                .padding(horizontal = 6.dp),
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-        RoundStepButton(label = "+", enabled = canIncrease, onClick = onIncrease)
-    }
-}
-
-@Composable
-private fun RoundStepButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val background = if (enabled) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHighest
-    }
-    val foreground = if (enabled) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-    }
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(background)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                onClick = onClick,
-            )
-            .folkPressScale(interaction, enabled = enabled),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = foreground,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Medium,
+        StyleStepper(
+            value = value,
+            onValueChange = onValueChange,
+            min = min,
+            max = max,
+            step = step,
+            valueFormatter = valueFormatter,
         )
     }
 }
 
-/** Small tonal headline tile used on the overview screen. */
+/**
+ * A settings row backed by apkuikit's skin-aware [StyleSlider] (native COUI / Miuix / Mochi
+ * slider with the shared Material fallback). The current value is shown next to the title;
+ * [onValueChangeFinished] lets callers persist a drag only once it settles.
+ */
 @Composable
-fun StatTile(
-    label: String,
-    value: String,
-    detail: String,
+fun SliderRow(
+    title: String,
+    summary: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    accent: Color = MaterialTheme.colorScheme.primary,
+    enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                RowTitle(title)
+                Spacer(Modifier.height(2.dp))
+                RowSummary(summary, small = true)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        StyleSlider(
+            value = value,
+            onValueChange = onValueChange,
+            enabled = enabled,
+            valueRange = valueRange,
+            steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
+        )
+    }
+}
+
+/** Metric tile on the overview screen: apkuikit skin surface with a count-up number. */
+@Composable
+fun StatTile(
+    label: String,
+    value: Float,
+    detail: String,
+    modifier: Modifier = Modifier,
+    prefix: String = "",
+    suffix: String = "",
+    decimals: Int = 0,
+    accent: Color = MaterialTheme.colorScheme.primary,
+) {
+    val style = LocalApkUiStyle.current
+    Column(
+        modifier = modifier
+            .styleSurface(
+                shape = styleShapeLg(style),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                style = style,
+            )
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Text(
@@ -126,10 +140,12 @@ fun StatTile(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
+        AnimatedNumber(
+            value = value,
+            decimals = decimals,
+            prefix = prefix,
+            suffix = suffix,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(4.dp))

@@ -1,38 +1,43 @@
 package io.github.uuapi.sporteditor.ui.screens
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.uuapi.uikit.FolkDropdownRow
-import com.uuapi.uikit.GroupCard
-import com.uuapi.uikit.KeyColorSwatch
-import com.uuapi.uikit.NoteText
-import com.uuapi.uikit.PageColumn
-import com.uuapi.uikit.RowDivider
-import com.uuapi.uikit.SectionHeader
-import com.uuapi.uikit.SettingsActionRow
-import com.uuapi.uikit.SettingsSwitchRow
-import com.uuapi.uikit.TopBarTitle
-import com.uuapi.uikit.theme.AppearanceSettings
-import com.uuapi.uikit.theme.ColorMode
-import com.uuapi.uikit.theme.ColorSpecOption
-import com.uuapi.uikit.theme.ContrastOption
-import com.uuapi.uikit.theme.KeyColors
-import com.uuapi.uikit.theme.PaletteStyleOption
+import com.uuapi.apkuikit.ApkUiAvatar
+import com.uuapi.apkuikit.FolkDropdownRow
+import com.uuapi.apkuikit.GroupCard
+import com.uuapi.apkuikit.KeyColorSwatch
+import com.uuapi.apkuikit.NoteText
+import com.uuapi.apkuikit.PageColumn
+import com.uuapi.apkuikit.Pill
+import com.uuapi.apkuikit.RowDivider
+import com.uuapi.apkuikit.RowSummary
+import com.uuapi.apkuikit.RowTitle
+import com.uuapi.apkuikit.SectionHeader
+import com.uuapi.apkuikit.SettingsActionRow
+import com.uuapi.apkuikit.SettingsSwitchRow
+import com.uuapi.apkuikit.motion.MovingBorderBox
+import com.uuapi.apkuikit.theme.AppearanceSettings
+import com.uuapi.apkuikit.theme.ColorMode
+import com.uuapi.apkuikit.theme.ColorSpecOption
+import com.uuapi.apkuikit.theme.ContrastOption
+import com.uuapi.apkuikit.theme.KeyColors
+import com.uuapi.apkuikit.theme.LocalApkUiStyle
+import com.uuapi.apkuikit.theme.PaletteStyleOption
+import com.uuapi.apkuikit.theme.styleShapeLg
 import io.github.uuapi.sporteditor.BuildConfig
 import io.github.uuapi.sporteditor.R
 import io.github.uuapi.sporteditor.ui.AppearancePrefs
@@ -44,17 +49,62 @@ fun AppearanceScreen(
     onAppearanceChange: (AppearanceSettings) -> Unit,
     frosted: Boolean,
     onFrostedChange: (Boolean) -> Unit,
+    onOpenAbout: () -> Unit,
 ) {
-    val context = LocalContext.current
     val skins = AppearancePrefs.supportedSkins
-    val selectedSkinIndex = skins.indexOf(appearance.uiStyle).coerceAtLeast(0)
+    val selectedSkinIndex = skins.indexOf(appearance.apkUiStyle).coerceAtLeast(0)
+    val style = LocalApkUiStyle.current
 
     PageColumn(Modifier.fillMaxSize()) {
+        // Live summary card framed by apkuikit's animated MovingBorderBox.
         item {
-            androidx.compose.foundation.layout.Column(
-                Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp),
+            MovingBorderBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                shape = styleShapeLg(style),
             ) {
-                TopBarTitle("外观", "COUI · Miuix 双皮肤 · 配色管线")
+                Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ApkUiAvatar(name = appearance.apkUiStyle.label, size = 44.dp)
+                        Column(Modifier.weight(1f)) {
+                            RowTitle("当前外观 · ${appearance.apkUiStyle.label}")
+                            Spacer(Modifier.height(2.dp))
+                            RowSummary(appearance.apkUiStyle.description, small = true)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Pill(
+                            text = stringResource(appearance.colorMode.labelRes),
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            content = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Pill(
+                            text = appearance.paletteStyle.label,
+                            container = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            content = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Pill(
+                            text = stringResource(appearance.contrast.labelRes),
+                            container = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            content = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (frosted) {
+                            Pill(
+                                text = "磨砂底栏",
+                                container = MaterialTheme.colorScheme.tertiaryContainer,
+                                content = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -63,12 +113,12 @@ fun AppearanceScreen(
             GroupCard {
                 FolkDropdownRow(
                     title = "皮肤",
-                    value = appearance.uiStyle.label,
-                    summary = appearance.uiStyle.description,
+                    value = appearance.apkUiStyle.label,
+                    summary = appearance.apkUiStyle.description,
                     icon = R.drawable.ic_palette,
                     options = skins.map { it.label },
                     selectedIndex = selectedSkinIndex,
-                    onSelect = { onAppearanceChange(appearance.copy(uiStyle = skins[it])) },
+                    onSelect = { onAppearanceChange(appearance.copy(apkUiStyle = skins[it])) },
                 )
                 RowDivider()
                 FolkDropdownRow(
@@ -161,58 +211,17 @@ fun AppearanceScreen(
         item {
             GroupCard {
                 SettingsActionRow(
-                    icon = R.drawable.ic_open_in_new,
-                    title = "项目主页",
-                    summary = "github.com/uuapi/sporteditor",
-                    trailingIcon = R.drawable.ic_chevron_right,
-                    onClick = { openUrl(context, "https://github.com/uuapi/sporteditor") },
-                )
-                RowDivider()
-                SettingsActionRow(
-                    icon = R.drawable.ic_nav_apps,
-                    title = "源码来源",
-                    summary = "YiuChoi/SportEditor · 原作者 蔡小木（2016）",
-                    trailingIcon = R.drawable.ic_chevron_right,
-                    onClick = { openUrl(context, "https://github.com/YiuChoi/SportEditor") },
-                )
-                RowDivider()
-                SettingsActionRow(
-                    icon = R.drawable.ic_code,
-                    title = "组件来源",
-                    summary = "COUI-Kit 17.0.1 · Miuix 0.9.4 · uikit 0.5.3",
-                    trailingIcon = R.drawable.ic_chevron_right,
-                    onClick = { openUrl(context, "https://github.com/uuapi/uikit") },
-                )
-                RowDivider()
-                SettingsActionRow(
                     icon = R.drawable.ic_level_info,
-                    title = "版本与许可",
-                    summary = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · GPL-3.0",
-                    trailingIcon = null,
-                    onClick = {
-                        Toast.makeText(
-                            context,
-                            "运动修改器 v${BuildConfig.VERSION_NAME} · GPL-3.0",
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    },
+                    title = "关于运动修改器",
+                    summary = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 源码来源、组件致谢与许可",
+                    trailingIcon = R.drawable.ic_chevron_right,
+                    onClick = onOpenAbout,
                 )
             }
         }
         item {
-            NoteText("皮肤切换只改变组件体系与配色，不会丢失当前页签、弹层与滚动位置。")
+            NoteText("四套皮肤都接入 apkuikit 的真实组件库；切换皮肤只改变组件体系与配色，不会丢失当前页签、弹层与滚动位置。")
         }
         item { Spacer(Modifier.height(12.dp)) }
-    }
-}
-
-private fun openUrl(context: Context, url: String) {
-    runCatching {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-    }.onFailure {
-        Toast.makeText(context, "没有可用的浏览器", Toast.LENGTH_SHORT).show()
     }
 }

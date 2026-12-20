@@ -43,7 +43,7 @@
 | 包名 | `name.caiyao.sporteditor` | `io.github.uuapi.sporteditor` |
 | 框架 | Xposed API 82（已停止维护） | libxposed API 102（LSPosed 现代 API） |
 | 语言 | Java | Kotlin 2.4（AGP 9.1，JVM 17） |
-| 界面 | AppCompat + Preference | Jetpack Compose，COUI（ColorOS）与 Miuix（HyperOS）两套原生皮肤，来源 `uuapi/uikit` 0.5.3 |
+| 界面 | AppCompat + Preference | Jetpack Compose，apkuikit 0.11.0 的 COUI / MIUIX / Mochi / Material 四套原生皮肤 |
 | 配置同步 | Xposed 传统偏好与广播 | 本地 `SharedPreferences` 权威源 + libxposed remote preferences（`XposedServiceHelper`），连接后 `pushAll()` 重放 |
 | 策略实现 | 集中在 `MainHook.java` | 拆分 `SensorHooks` / `WeChatHook` / `AlipayHook` / `HookInstaller`，新增 `SENSOR_LISTENER`（`registerListener` 监听器替换） |
 | 算法 | 多目标共用一个静态 `count` 字段 | `StepEngine` 纯函数：阶梯 / 倍率 / 上限 / 时间窗 / 加速度计相位，独立计数器，14 项 JVM 单测 |
@@ -53,13 +53,14 @@
 ## 许可证与署名
 
 - 上游 `YiuChoi/SportEditor` **没有 LICENSE 文件**，因此本项目不声称拥有上游代码的版权；原始思路、目标列表与参数模型归原作者蔡小木所有，并在 README、NOTICE 与设置界面「关于 → 源码来源」中署名。
-- 本仓库新增的 Kotlin / Compose 代码、文档与工程配置按 **GPL-3.0** 发布（同时受 `uuapi/uikit` 的 GPL-3.0 依赖约束）。
+- 本仓库新增的 Kotlin / Compose 代码、文档与工程配置按 **GPL-3.0** 发布（同时受 `uuapi/apkuikit` 的 GPL-3.0 依赖约束）。
 - 若原作者对复用方式或署名有异议，请提交 Issue，我们会及时调整署名、补充许可信息或移除相关衍生内容。
 
 ## 相关链接
 
 - 上游仓库：https://github.com/YiuChoi/SportEditor
-- UI Kit：https://github.com/uuapi/uikit
+- ApkUiKit：https://github.com/uuapi/apkuikit
 - COUI-Kit：https://github.com/itoseo/COUI-Kit
+- Mochi Compose：https://github.com/feice11/mochi
 - Miuix：https://github.com/compose-miuix-ui/miuix
 - libxposed API：https://github.com/libxposed/api

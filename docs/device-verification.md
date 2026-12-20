@@ -65,3 +65,28 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 首次启动在系统弹窗允许「身体活动数据」，然后在 LSPosed 管理器启用本模块并勾选 Test Pedometer，即可通过 `adb logcat -s TestTarget SportEditor` 复现上表。
+
+## 6. v1.4.0 界面重构真机冒烟（OPD2415）
+
+在同一台 OPPO Pad 3（OPD2415，Android 16 / API 36，LSPosed 2.2.2 / API 102）上安装 v1.4.0(7) 后，对基于 apkuikit 0.11.0 重构的设置界面做了交互冒烟（不涉及 Hook 链路，Hook 验证见 §1–§3）：
+
+| 项目 | 结果 |
+| --- | --- |
+| 四套皮肤切换 | ✅ COUI / MIUIX / Mochi / Material 之间切换并重启进程后保持；状态栏图标明暗随 `LocalAppDark` 更新 |
+| `ApkUiScaffold` 外壳 | ✅ 标题 / 副标题随页签与选中应用变化；应用详情与关于页出现返回箭头；内容区 900dp 居中限宽；右上角「默认启用」快捷开关可用 |
+| 概览 Hero 动效 | ✅ `ClickSparkBox` + `SpotlightCard` + `AuroraBackground` + `ApkUiAvatar` + `GradientText` + `ShimmerText` + `StatusTag` / `Pill` 正常渲染，无闪退 |
+| 快捷入口 | ✅ `SettingsCategoryGrid` 四项（目标应用 / 外观皮肤 / 配置工具 / 健康同步）可点击并跳转对应页签或动作 |
+| 指标 | ✅ 宽屏四列一行；`AnimatedNumber` 在首次进入与数值变化时滚动计数（31 / 100 / 80000） |
+| `StyleStepper` / `StyleSlider` | ✅ 概览与详情步进器工作；`StyleSlider`（每日抖动 / 步频上限 / 截止时间）可拖动并更新数值文本 |
+| `ApkUiPullRefresh` | ⚠️ 仅确认不干扰滚动与布局，未在设备上完成下拉刷新手势的截图取证 |
+| `ActionBottomSheet` 工具面板 | ✅ 六个 `SheetAction` 正常展开；「读取目标状态」无 root 时经 `AsyncContent` + `SkeletonList` 转到 `ApkUiNotice` 提示「没有已启用的目标应用」 |
+| `ConfirmDialog` | ✅ 「恢复默认」弹出破坏性确认（实际删除微信覆盖配置）；开源许可弹窗正常 |
+| `ToastHost` | ✅ 保存配置后底部出现皮肤化提示「已保存 微信 的配置」（应用内，非系统 Toast） |
+| `ListDetailTemplate` | ✅ 宽屏左 340dp 列表 + 右详情双栏；选中微信后右侧展示参数卡与策略卡；列表项显示策略徽标与「已自定义 / 已停用」摘要；窄屏切换逻辑由模板承担（未单独在窄窗口验证） |
+| `StyleSearchField` / `StyleFilterChipRow` | ✅ 搜索框与「全部 / 4 类策略」筛选胶囊正常渲染；筛选与搜索状态由 `rememberSaveable` 保留（未逐项做输入法回车验证） |
+| `MovingBorderBox` 外观预览 | ✅ 外观页顶部预览卡显示当前皮肤 / 配色 / 调色板 / 对比度 / 磨砂底栏 |
+| `AboutTemplate` | ✅ 应用头像、名称、版本、描述、项目主页 / 源码来源 / 组件库链接与「开源许可」行完整渲染 |
+| `SegmentedTabs` + `DotGridBackground` + `WaveChart` | ✅ 两种统计口径可切换，图例 `Pill` 随之更新；终版图表内层加 `surfaceContainerLow` 面板后在点阵背景上复测通过 |
+| 崩溃 | ✅ `logcat -b crash` 无记录 |
+
+> 说明：设备上的 `pm clear` / `pm grant` 受 ROM 限制（见 §3），因此界面冒烟产生的本地状态（如皮肤选择、默认基数临时变动）通过应用内操作与重装恢复；如需完全干净的初始状态，可在系统设置中清除应用数据。

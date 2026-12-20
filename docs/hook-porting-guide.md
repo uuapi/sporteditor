@@ -493,7 +493,7 @@ client.insertRecords(listOf(record))
 - [ ] `hook/target/OppoHealthHook.kt`（可选）：`SportHealthDataAPI.insertSportHealthData`
 - [ ] `hook/SensorHooks.kt`：接入 registry / delivery / virtual sensors，保留 REWRITE 兼容
 - [ ] `module/SportEditorModule.kt`：`onPackageReady`、`PROP_CAP_REMOTE`、`PROTECTIVE`、热重载
-- [ ] `ui/`：App 详情页新增“接管方式 / 每日预算 / 步频 / 虚拟传感器”控件（COUI & Miuix 双皮肤沿用 `FolkDropdownRow` / `StepperRow`）
+- [ ] `ui/`：App 详情页新增“接管方式 / 每日预算 / 步频 / 虚拟传感器”控件（apkuikit 四皮肤沿用 `FolkDropdownRow` / `StepperRow` → `StyleStepper`）
 - [ ] 单测 + 模拟器假目标 + 真机清单全部勾选
 - [ ] `README.md` / `docs/hook-protocol.md` / `CHANGELOG.md` 同步更新
 
