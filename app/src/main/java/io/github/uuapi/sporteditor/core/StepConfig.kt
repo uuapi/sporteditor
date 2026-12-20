@@ -17,6 +17,8 @@ package io.github.uuapi.sporteditor.core
  * @property jitter      per-day random extra budget (0..jitter)
  * @property cadence     synthetic cadence in steps per minute for [DeliveryMode.REPLACE] (0 = 60)
  * @property simulate    sensor virtualization mode
+ * @property dailyReset  when true, a new day restarts the reported value from 0 (default carries
+ *                       yesterday's total so the counter never jumps backwards)
  */
 data class StepConfig(
     val m: Int = DEFAULT_M,
@@ -30,6 +32,7 @@ data class StepConfig(
     val jitter: Int = DEFAULT_JITTER,
     val cadence: Int = 0,
     val simulate: SimulateMode = SimulateMode.OFF,
+    val dailyReset: Boolean = false,
 ) {
     fun normalized(): StepConfig {
         // REPLACE uses m as an absolute target (up to 1,000,000); other modes are multipliers/increments.

@@ -44,6 +44,9 @@
 | 每日预算 + 抖动（T3） | 每日预算 `dailyLimit` + 0..`jitter` 稳定抖动；跨天、重启、传感器重置均保持对外值单调递增；`STEP_DETECTOR` 按增量处理；进度持久化到目标应用私有偏好；切换 `REWRITE ↔ REPLACE` 时延续已上报值，不回跳 |
 | 活动节律（v1.2.0） | 接管模式不再 24 小时恒定步频：`ActivityRhythm` 按分钟块生成活动 burst 与静息段（23:30–06:30 全静息），步幅模型给出 0.66–0.80m 步行 / 1.10–1.34m 跑步对应的隐含速度，步频在 46–104 步/分之间自然变化 |
 | 四种步数模式 | 倍率 `MULTIPLY`、固定增加 `ADD`、自动阶梯 `AUTO`、固定值 `REPLACE`，每个应用独立配置 |
+| 统一改写流（v1.3.0） | `REWRITE` 下 `STEP_COUNTER` 与 `STEP_DETECTOR` 共享同一 `StepSource` 虚拟原始计数与 `DailyStateStore` 状态（key `-2`），同一应用同时注册两种传感器时对外上报值一致且不双计（counter 权威，detector 仅在 2 秒内无 counter 时累计）；可选「跨天归零」（`dailyReset`，默认关闭，延续昨日值不回跳） |
+| 防检测自隐藏（v1.3.0） | `SelfHiding` 从 `ApplicationPackageManager` 的 `getInstalledPackages / getInstalledApplications / queryIntent*` 结果中过滤本模块包名，并从 `Throwable.getStackTrace()` 移除 `io.github.uuapi.sporteditor` / `libxposed` / `xposed` / `LSPosed` 等栈帧；任何失败仅记录日志 |
+| 诊断与配置管理（v1.3.0） | 概览页「诊断」支持 root 读取已启用目标的 `sporteditor_state.xml`（各目标最近上报值）与复制最近模块日志；「配置通道」支持复制配置 JSON 到剪贴板、从剪贴板导入并同步（替换默认值与全部单应用覆盖）；快捷设置磁贴可一键切换默认启用开关 |
 | 专属 Hook 链路（T4） | 悦动圈 `ServiceAutoStep.onStepDetectAdd`（业务漏斗）、微信 `SportUtil` getter + `MMSportStepDetector`/`PushSportStepDetector`、华为 `SportBasicInfo` 模型 getter（仅改显示 + MMKV 清理）、OPPO `SportHealthDataAPI.insertSportHealthData` |
 | 虚拟传感器 + IMU（T5） | `getDefaultSensor`（含 wakeUp 重载）/ `getSensorList` 在缺少传感器时返回通用硬件命名的 mock `Sensor`；`simulate != off` 时以 50Hz 独立线程合成加速度计 / 陀螺仪 / 旋转矢量 / 气压（随海拔换算），`REWRITE` 同步替换 IMU 与气压样本，`REPLACE` 阻断真实 IMU 只投递合成值 |
 | Health Connect（T6） | 今日目标 = 默认预算 + 当日抖动（固定值模式取 `m`）；`HealthSessionPlanner` 按活动时段拆成多条 6–70 分钟且节奏合理的 `StepsRecord`，不写入未来时间，先删旧记录（保存的 record id + 确定性 `clientRecordId`）再插入，写后 `COUNT_TOTAL` 回读确认 |
@@ -52,7 +55,7 @@
 | 微信计步文件 / 支付宝 SDK | 保留原策略：`MicroMsg/*stepcounter.cfg` 序列化回写；`SyncRequestBuilder.dailyCount(int)` 与 `PedometerAgent.readDailyStep()` |
 | 双皮肤设置界面 | COUI / Miuix 一键切换，支持配色模式、15 个主色种子、9 种调色板、3 档对比度、磨砂玻璃底栏 |
 | 安全默认 | 所有应用默认关闭（`enabled = false`），在 LSPosed 作用域之外还需显式开启默认开关或单应用开关才会改写；旧版已写入 `default.on=true` 的用户配置不受影响 |
-| 完整工程化 | Gradle 9.7.1 构建、39 项 JVM 单测、lint 0 error、R8 release 构建、GitHub Actions CI 与 release 流程 |
+| 完整工程化 | Gradle 9.7.1 构建、40 项 JVM 单测、lint 0 error、R8 release 构建、GitHub Actions CI 与 release 流程 |
 
 ## 界面与设计体系
 
@@ -65,7 +68,7 @@
 
 三个页签共用一套组件桥接（来自 `com.github.uuapi:uikit:0.5.3`）：
 
-- **概览**：连接状态、目标总数 / 生效数、默认 `m` / `dailyLimit`、默认策略开关（默认关闭）、模式 / 抖动 / 截止时间、配置通道发布、Health Connect 同步、策略分布波线图。
+- **概览**：连接状态、目标总数 / 生效数、默认 `m` / `dailyLimit`、默认策略开关（默认关闭）、模式 / 抖动 / 跨天归零 / 截止时间、配置通道（Settings.Secure 发布、复制 / 导入 JSON）、诊断（读取目标状态 / 复制日志）、Health Connect 同步、策略分布波线图。
 - **应用**：按策略分组的目标应用列表、搜索、单应用详情编辑（开关 / 模式 / 步数基数 / 上限 / 截止时间 / 恢复默认）。
 - **外观**：皮肤、配色模式、主色种子、调色板样式、颜色规格、对比度、磨砂玻璃底栏、关于与项目链接。
 
@@ -167,7 +170,7 @@ flowchart LR
 # 本地配置 SDK 路径（不要提交）
 echo "sdk.dir=/path/to/android-sdk" > local.properties
 
-./gradlew :app:testDebugUnitTest   # 39 项 JVM 单测
+./gradlew :app:testDebugUnitTest   # 40 项 JVM 单测
 ./gradlew :app:lintDebug           # Android lint
 ./gradlew :app:assembleDebug       # Debug APK
 ./gradlew :app:assembleRelease     # R8 压缩后的 Release APK（约 5 MB）
@@ -184,7 +187,7 @@ Release 签名（可选）：通过环境变量或 `local.properties` 提供，�
 
 未配置时 Release 包回退为 debug 签名并打印警告，仅用于本地验证。
 
-版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `4 / 1.2.0`（与 `module.prop` 一致）。
+版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `5 / 1.3.0`（与 `module.prop` 一致）。
 
 ### 远程偏好键
 
@@ -202,6 +205,7 @@ Release 签名（可选）：通过环境变量或 `local.properties` 提供，�
 | `dailyLimit` | Int | 同 `max` | 每日预算 |
 | `jitter` | Int | `100` | 每日随机额度上限（0 关闭） |
 | `cadence` | Int | `0` | 接管模式步频上限（步/分钟，0 = 随活动节律在 46–104 间自动变化） |
+| `dailyReset` | Bool | `false` | `true` 时跨天从 0 重新累计；`false` 延续昨日上报值不回跳 |
 | `simulate` | String | `off` | `off` / `imu` / `full`（虚拟传感器 + IMU） |
 | `pref_sync_time` | Long | — | 最近一次写入时间戳 |
 
@@ -221,12 +225,12 @@ sporteditor/
 │       │   ├── java/io/github/uuapi/sporteditor/
 │       │   │   ├── SportEditorApp.kt    # UiKit.initialize()
 │       │   │   ├── core/                # StepConfig · StepModes · StepEngine · ConfigKeys · ConfigCodec · ConfigJson · ActivityRhythm · HealthSessionPlanner · HandleTypeMap · ImuSynth
-│       │   │   ├── module/              # SportEditorModule · RemoteConfig（SecureConfigSource）· SecureConfigPublisher · TargetContext · ModuleLog
-│       │   │   ├── hook/                # SensorHooks · SensorRegistry · StepDelivery · VirtualSensorProvider · DailyStateStore · WeChatHook · AlipayHook · HookInstaller
+│       │   │   ├── module/              # SportEditorModule · RemoteConfig（SecureConfigSource）· SecureConfigPublisher · Diagnostics · TargetContext · ModuleLog
+│       │   │   ├── hook/                # SensorHooks · SensorRegistry · StepSource · StepDelivery · VirtualSensorProvider · SelfHiding · DailyStateStore · WeChatHook · AlipayHook · HookInstaller
 │       │   │   │   └── target/          # YueDongHook · WeChatStepHook · HuaweiHealthHook · OppoHealthHook · TargetHooks
 │       │   │   ├── health/              # HealthConnectWriter（T6）
 │       │   │   ├── target/              # TargetApp · TargetCatalog（31 个目标 · 4 个专属 Hook）
-│       │   │   └── ui/                  # MainActivity · SettingsRepository · screens · components
+│       │   │   └── ui/                  # MainActivity · SportEditorTileService · SettingsRepository · screens · components
 │       │   ├── resources/META-INF/xposed/  # module.prop · java_init.list · scope.list
 │       │   └── res/                     # 字符串、主题、向量图标
 │       └── test/java/…                  # StepEngineTest · DailyStepEngineTest · RhythmAndHealthTest · TargetCatalogTest · SupportTest
@@ -254,9 +258,11 @@ sporteditor/
 - 微信专属 Hook 绑定了 8.0.72–8.0.80 的混淆类名（`com.tencent.mm.plugin.sport.model.{c0,g,m}`），版本变化时自动退回通用传感器 Hook 与文件补丁。
 - 华为模型层 Hook 需要类 `SportBasicInfo` 存在；OPPO 数据引擎 Hook 为版本相关的尽力而为实现，两者失败时都不影响通用传感器 Hook。
 - 虚拟传感器（`simulate = full`）依赖反射填充 `Sensor` 字段，个别 ROM 可能不生效并自动回退真实传感器；mock Sensor 使用通用硬件命名（如 LSM6DSO / BMP390），不包含模块标识。
-- `REWRITE` 模式下 `STEP_COUNTER` 与 `STEP_DETECTOR` 仍各存一份状态（原始值语义不同），同一应用同时注册两种传感器时两条上报值可能不同步；`REPLACE` 模式已统一为一份状态。
 - Health Connect 需要 Android 14+ 或已安装 Health Connect，且用户授予 `WRITE_STEPS` 权限；写入值为默认预算 + 当日抖动（固定值模式取 `m`），按活动时段分片，写后可回读当日总步数。
-- 尚未在真机 / 模拟器上做 T1–T8 的运行时验证；`DailyStateStore`、`SecureConfigSource`、`StepDelivery` 等 Android 侧逻辑目前仅通过编译、lint 与纯 Kotlin 单测覆盖。
+- 诊断功能（读取目标状态、抓取日志）与配置发布到 `Settings.Secure` 依赖 root（`su`）；无 root 时提示失败，不影响远程偏好主通道。
+- 快捷设置磁贴切换的是「默认启用」开关，已单独配置的应用覆盖不受影响；磁贴服务需要系统支持 QS_TILE（Android 7+ 均支持）。
+- `SelfHiding` 仅过滤 Java 层包列表与 `Throwable.getStackTrace`，不处理 native 检测、`Thread.getAllStackTraces()`、`/proc` 扫描或设备指纹；属于降低风险的轻量措施。
+- 尚未在真机 / 模拟器上做运行时验证；`DailyStateStore`、`SecureConfigSource`、`StepDelivery`、`StepSource`、`SelfHiding`、`Diagnostics` 等 Android 侧逻辑目前仅通过编译、lint 与纯 Kotlin 单测覆盖。
 
 ## 许可与致谢
 

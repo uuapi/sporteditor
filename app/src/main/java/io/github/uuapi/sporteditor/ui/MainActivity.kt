@@ -97,16 +97,16 @@ private val guideSteps = listOf(
         icon = R.drawable.ic_nav_status,
         title = "欢迎使用运动修改器",
         lines = listOf(
-            "基于 LSPosed libxposed API 102 的计步改装模块，支持 29 个目标应用。",
-            "在 LSPosed 管理器中启用模块并勾选作用域，打开本页即可自动推送配置。",
+            "基于 LSPosed libxposed API 102 的计步改装模块，支持 31 个目标应用。",
+            "在 LSPosed 管理器中启用模块并勾选作用域；目标应用默认关闭，需在应用页或概览页开启。",
         ),
     ),
     GuideStep(
         icon = R.drawable.ic_nav_apps,
-        title = "三套 Hook 策略",
+        title = "四类 Hook 策略",
         lines = listOf(
-            "传感器 Hook：改写 dispatchSensorEvent 的加速度计 / 计步器事件。",
-            "微信改写 MicroMsg 下的 stepcounter 文件；支付宝直接 Hook 计步 SDK。",
+            "传感器改写 / 接管：按活动节律与每日预算改写或合成计步与 IMU 事件。",
+            "微信计步文件、支付宝计步 SDK 及悦动圈 / 华为 / OPPO 专属 Hook。",
         ),
     ),
     GuideStep(

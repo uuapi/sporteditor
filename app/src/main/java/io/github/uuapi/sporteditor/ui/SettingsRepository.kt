@@ -98,6 +98,34 @@ class SettingsRepository(context: Context) {
         return ConfigJson.encodeDocument(defaultConfig(), apps)
     }
 
+    /**
+     * Replaces the whole local configuration from a JSON document (the same shape exported by
+     * [configJson]). Unknown packages are ignored; existing per-app overrides not present in the
+     * document are cleared. Returns false when the document cannot be parsed or lacks `default`.
+     */
+    fun importConfigJson(json: String): Boolean {
+        val doc = ConfigJson.parseDocument(json) ?: return false
+        val defaultCfg = doc.default ?: return false
+        val apps = doc.apps.filterKeys { TargetCatalog.contains(it) }
+
+        fun writeAll(editor: SharedPreferences.Editor) {
+            ConfigCodec.write(editor, ConfigKeys.DEFAULT_PREFIX, defaultCfg)
+            for (target in TargetCatalog.all) ConfigCodec.remove(editor, ConfigKeys.prefixFor(target.packageName))
+            for ((pkg, cfg) in apps) ConfigCodec.write(editor, ConfigKeys.prefixFor(pkg), cfg)
+        }
+
+        local.edit().also { writeAll(it) }.apply()
+        val remotePrefs = remote
+        if (remotePrefs != null) {
+            runCatching {
+                val editor = remotePrefs.edit()
+                writeAll(editor)
+                editor.putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis()).apply()
+            }
+        }
+        return true
+    }
+
     /** Replays every local setting into remote preferences when the service (re)connects. */
     fun pushAll() {
         val prefs = remote ?: return

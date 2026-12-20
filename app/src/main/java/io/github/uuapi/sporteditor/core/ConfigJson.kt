@@ -28,6 +28,7 @@ object ConfigJson {
             jitter = o.optInt("jitter", d.jitter),
             cadence = o.optInt("cadence", 0),
             simulate = SimulateMode.from(o.optString("simulate", "")) ?: SimulateMode.OFF,
+            dailyReset = o.optBoolean("dailyReset", false),
         ).normalized()
     }
 
@@ -45,7 +46,25 @@ object ConfigJson {
             .put("jitter", c.jitter)
             .put("cadence", c.cadence)
             .put("simulate", c.simulate.key)
+            .put("dailyReset", c.dailyReset)
     }
+
+    /** Parsed `Settings.Secure` document; either part may be absent. */
+    data class Document(val default: StepConfig?, val apps: Map<String, StepConfig>)
+
+    /** Parses a `{ "default": {...}, "apps": { "<pkg>": {...} } }` JSON document (tolerant). */
+    fun parseDocument(text: String): Document? = runCatching {
+        val root = JSONObject(text)
+        val apps = LinkedHashMap<String, StepConfig>()
+        root.optJSONObject("apps")?.let { obj ->
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val pkg = keys.next()
+                obj.optJSONObject(pkg)?.let { apps[pkg] = parse(it) }
+            }
+        }
+        Document(default = root.optJSONObject("default")?.let { parse(it) }, apps = apps)
+    }.getOrNull()
 
     fun encodeDocument(default: StepConfig, apps: Map<String, StepConfig>): String {
         val appObjects = JSONObject()

@@ -28,6 +28,7 @@ object HookInstaller {
     ) {
         ModuleLog.i(SCOPE, "installing ${target.packageName} via ${target.strategy.name} special=${target.special.name}")
         TargetContext.install(module, classLoader)
+        SelfHiding.install(module, classLoader)
         val provider = { configProvider(target.packageName) }
 
         when (target.strategy) {

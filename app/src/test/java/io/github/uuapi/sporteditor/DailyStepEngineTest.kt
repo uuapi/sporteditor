@@ -73,6 +73,25 @@ class DailyStepEngineTest {
     }
 
     @Test
+    fun dailyResetRestartsReportedCounterOnNewDay() {
+        val config = cfg(m = 10, dailyLimit = 100).copy(dailyReset = true)
+        val day1 = 20_000L
+        val day2 = 20_001L
+
+        var r = StepEngine.transformDaily(1000f, config, null, day1, 1_000, 10)
+        r = StepEngine.transformDaily(1005f, config, r.state, day1, 2_000, 10)
+        assertEquals(1050f, r.value, 0.001f)
+
+        // With dailyReset the new day restarts from 0 instead of carrying 1050.
+        r = StepEngine.transformDaily(2000f, config, r.state, day2, 3_000, 10)
+        assertEquals(0f, r.value, 0.001f)
+        assertEquals(0f, r.state.dayStartReported, 0.001f)
+
+        r = StepEngine.transformDaily(2001f, config, r.state, day2, 4_000, 10)
+        assertEquals(10f, r.value, 0.001f)
+    }
+
+    @Test
     fun rebootRebasesBaselineWithoutDoubleCounting() {
         val config = cfg(m = 10, dailyLimit = 100)
         val day = 20_000L

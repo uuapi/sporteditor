@@ -12,13 +12,13 @@ def versionCodeCandidate = System.getenv("SPORTEDITOR_VERSION_CODE")
         ?: findProperty("sporteditor.versionCode")?.toString()
 def resolvedVersionCode = (versionCodeCandidate != null && versionCodeCandidate.trim())
         ? versionCodeCandidate.trim().toInteger()
-        : 4
+        : 5
 
 def versionNameCandidate = System.getenv("SPORTEDITOR_VERSION_NAME")
         ?: findProperty("sporteditor.versionName")?.toString()
 def resolvedVersionName = (versionNameCandidate != null && versionNameCandidate.trim())
         ? versionNameCandidate.trim()
-        : "1.2.0"
+        : "1.3.0"
 
 // ---------------------------------------------------------------------------
 // Signing

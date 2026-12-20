@@ -131,3 +131,12 @@ group：`sporteditor`（`ConfigKeys.GROUP`）
 
 - tag：`SportEditor`；scope 前缀：`SportEditorModule`、`HookInstaller`、`SensorHooks`、`StepDelivery`、`SensorRegistry`、`VirtualSensor`、`TargetContext`、`TargetHooks`、`WeChatHook`、`AlipayHook`。
 - 同时写入 `logcat` 与 libxposed 日志（LSPosed 管理器中可见）。
+
+## 11. v1.3.0 修订：统一改写流、自隐藏、诊断与跨天归零
+
+- **统一改写流** `StepSource`（REWRITE）：`virtualRaw` 由 counter 增量推进（`raw - lastCounterRaw`；首帧以硬件值初始化），detector 仅在距上次 counter 事件 ≥ 2s 时按 `values[0]` 推进，避免同一监听同时注册两种传感器时双计。`transformDaily` 以 `virtualRaw` 计算一次，结果同时写回 counter / detector 的 `values[0]`，状态持久化到 `DailyStateStore` key `-2`。进程重启后将 `virtualRaw` 锚回上日 `lastRaw`，重启期间的真实步数不计入合成增量。
+- **跨天归零**：`transformDaily` 跨天分支在 `cfg.dailyReset == true` 时令 `dayStartReported = lastReported = 0`（默认仍沿用昨日 `lastReported`，超过 1e7 归零）。
+- **自隐藏** `SelfHiding`：Hook `ApplicationPackageManager` 返回 `List` 的包/应用/Intent 查询方法，过滤 `packageName == io.github.uuapi.sporteditor`；Hook `Throwable.getStackTrace()`，移除类名以 `io.github.uuapi.sporteditor`、`io.github.libxposed`、`de.robv.android.xposed` 开头或包含 `LSPHooker` / `LSPosed` / `XposedBridge` 的帧。
+- **诊断** `Diagnostics`：`su -c` 读取 `/data/data/<pkg>/shared_prefs/sporteditor_state.xml`（解析 `name="<pkg>.<type>.(lastReported|day)"`）与 `logcat -d -t 400 -s SportEditor`。
+- **配置导入导出**：`ConfigJson.parseDocument` 解析 `{default, apps}`；`SettingsRepository.importConfigJson` 校验 `default` 存在后整体替换（仅保留目录内包）并镜像远程偏好；`exportConfigJson` 即 `configJson()`。
+- **快捷磁贴**：`SportEditorTileService` 点击切换 `default.on`，绑定 `XposedServiceHelper` 后即时同步。

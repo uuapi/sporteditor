@@ -123,3 +123,16 @@ io.github.uuapi.sporteditor
 | `hook/SensorHooks.kt` | REPLACE 仅在 `active` 时抑制；活动期 REPLACE+simulate 同时抑制真实 IMU；REWRITE+simulate 替换 IMU/气压样本 |
 | `core/StepConfig.kt` / `ConfigCodec.kt` | `enabled` 默认 `false` |
 | `app/src/test/.../RhythmAndHealthTest.kt` | 节律、气压、Health 分片与默认值测试（总数 39） |
+
+## 8. v1.3.0 新增组件
+
+| 文件 | 职责 |
+| --- | --- |
+| `hook/StepSource.kt` | REWRITE 统一流：counter 增量 + detector（counter 权威 2s 窗口）合并为 `virtualRaw`，单一状态存 `UNIFIED_STATE_KEY = -2` |
+| `hook/SelfHiding.kt` | 过滤 `ApplicationPackageManager` 的包/应用/Intent 列表与 `Throwable.getStackTrace()` 中的模块与框架帧 |
+| `module/Diagnostics.kt` | root 读取目标 `sporteditor_state.xml`（`Diagnostics.readTargetStates`）与 `logcat -s SportEditor`（`readLogs`） |
+| `ui/SportEditorTileService.kt` | 快捷设置磁贴，切换默认启停并绑定远程偏好 |
+| `core/ConfigJson.kt` | 新增 `parseDocument` / `Document`，支撑配置 JSON 导入 |
+| `ui/SettingsRepository.kt` | 新增 `importConfigJson`：校验后替换默认值与全部单应用覆盖并镜像远程偏好 |
+| `core/StepConfig.kt` / `ConfigCodec.kt` / `ConfigKeys.kt` | 新增 `dailyReset`（跨天归零，默认 false） |
+| `hook/SensorHooks.kt` | REWRITE 步数改写委托 `StepSource`；安装 `SelfHiding`（经 `HookInstaller`） |

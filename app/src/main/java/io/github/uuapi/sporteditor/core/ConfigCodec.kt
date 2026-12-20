@@ -11,7 +11,7 @@ object ConfigCodec {
     val ALL_FIELDS: List<(String) -> String> = listOf(
         ConfigKeys::m, ConfigKeys::max, ConfigKeys::auto, ConfigKeys::on, ConfigKeys::end,
         ConfigKeys::mode, ConfigKeys::delivery, ConfigKeys::dailyLimit,
-        ConfigKeys::jitter, ConfigKeys::cadence, ConfigKeys::simulate,
+        ConfigKeys::jitter, ConfigKeys::cadence, ConfigKeys::simulate, ConfigKeys::dailyReset,
     )
 
     fun read(prefs: SharedPreferences, prefix: String): StepConfig {
@@ -34,6 +34,7 @@ object ConfigCodec {
             jitter = prefs.safeInt(ConfigKeys.jitter(prefix), StepConfig.DEFAULT_JITTER),
             cadence = prefs.safeInt(ConfigKeys.cadence(prefix), 0),
             simulate = SimulateMode.from(prefs.safeString(ConfigKeys.simulate(prefix), null)) ?: SimulateMode.OFF,
+            dailyReset = prefs.safeBoolean(ConfigKeys.dailyReset(prefix), false),
         ).normalized()
     }
 
@@ -51,6 +52,7 @@ object ConfigCodec {
             .putInt(ConfigKeys.jitter(prefix), safe.jitter)
             .putInt(ConfigKeys.cadence(prefix), safe.cadence)
             .putString(ConfigKeys.simulate(prefix), safe.simulate.key)
+            .putBoolean(ConfigKeys.dailyReset(prefix), safe.dailyReset)
     }
 
     /** Removes every field of one prefix (used when clearing a per-app override). */

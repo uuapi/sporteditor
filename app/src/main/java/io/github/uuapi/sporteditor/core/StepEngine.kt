@@ -41,6 +41,12 @@ object StepEngine {
     /** Upper bound of the reported counter before it is allowed to restart from zero on a new day. */
     const val MAX_ABSOLUTE_COUNTER = 10_000_000f
 
+    /** `DailyStateStore` key of the unified REWRITE stream (counter + detector share one value). */
+    const val UNIFIED_STATE_KEY = -2
+
+    /** `DailyStateStore` key of the synthetic REPLACE stream. */
+    const val SYNTH_STATE_KEY = -1
+
     /** Whether hooks should rewrite values at [hour] under [config]. */
     fun isActive(config: StepConfig, hour: Int): Boolean =
         config.enabled && config.m >= StepConfig.MIN_M && hour < config.endHour
@@ -106,9 +112,14 @@ object StepEngine {
             initialized = true,
         )
 
-        // Day rollover: carry the absolute reported value so the app never sees a backward jump.
+        // Day rollover: by default carry the absolute reported value so the app never sees a
+        // backward jump; with dailyReset the reported value restarts from 0 for the new day.
         if (st.epochDay != epochDay) {
-            val carry = if (st.lastReported >= MAX_ABSOLUTE_COUNTER) 0f else st.lastReported
+            val carry = when {
+                cfg.dailyReset -> 0f
+                st.lastReported >= MAX_ABSOLUTE_COUNTER -> 0f
+                else -> st.lastReported
+            }
             st = st.copy(
                 epochDay = epochDay,
                 baselineRaw = raw,

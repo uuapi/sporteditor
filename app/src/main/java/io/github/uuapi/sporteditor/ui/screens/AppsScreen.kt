@@ -307,6 +307,14 @@ private fun AppDetail(
                     onIncrease = { draft = draft.copy(cadence = (draft.cadence + STEP_CADENCE).coerceAtMost(StepConfig.MAX_CADENCE)) },
                 )
                 RowDivider()
+                SettingsSwitchRow(
+                    icon = R.drawable.ic_refresh,
+                    title = "跨天归零",
+                    summary = "开启后新的一天从 0 重新累计（默认关闭：延续昨日值不回跳）",
+                    checked = draft.dailyReset,
+                    onChange = { draft = draft.copy(dailyReset = it) },
+                )
+                RowDivider()
                 StepperRow(
                     title = "截止时间",
                     summary = "当天该小时之后停止改写（24 表示全天）",

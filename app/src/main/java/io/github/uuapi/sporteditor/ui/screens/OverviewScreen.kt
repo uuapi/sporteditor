@@ -1,5 +1,8 @@
 package io.github.uuapi.sporteditor.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +23,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -51,6 +57,7 @@ import io.github.uuapi.sporteditor.core.ConfigKeys
 import io.github.uuapi.sporteditor.core.StepConfig
 import io.github.uuapi.sporteditor.core.StepMode
 import io.github.uuapi.sporteditor.health.HealthConnectWriter
+import io.github.uuapi.sporteditor.module.Diagnostics
 import io.github.uuapi.sporteditor.module.SecureConfigPublisher
 import io.github.uuapi.sporteditor.target.TargetCatalog
 import io.github.uuapi.sporteditor.ui.SettingsRepository
@@ -79,6 +86,7 @@ fun OverviewScreen(
     val bound = repo.serviceBound
     val distribution = remember { TargetCatalog.grouped().values.map { it.size.toFloat() } }
     val style = LocalUiStyle.current
+    var diagText by remember { mutableStateOf<String?>(null) }
 
     val writePermission = remember { HealthPermission.getWritePermission(StepsRecord::class) }
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -235,6 +243,17 @@ fun OverviewScreen(
                     },
                 )
                 RowDivider()
+                SettingsSwitchRow(
+                    icon = R.drawable.ic_refresh,
+                    title = "跨天归零",
+                    summary = "默认关闭：新的一天延续昨日上报值不回跳；开启后每天从 0 重新累计",
+                    checked = config.dailyReset,
+                    onChange = {
+                        repo.saveDefault(config.copy(dailyReset = it))
+                        onRevision()
+                    },
+                )
+                RowDivider()
                 StepperRow(
                     title = "截止时间",
                     summary = "当天该小时之后停止改写（24 表示全天）",
@@ -288,6 +307,35 @@ fun OverviewScreen(
                         }
                     },
                 )
+                RowDivider()
+                SettingsActionRow(
+                    icon = R.drawable.ic_nav_apps,
+                    title = "复制配置 JSON",
+                    summary = "把默认值与全部单应用覆盖导出到剪贴板，可用于备份或 Settings.Secure",
+                    trailingIcon = R.drawable.ic_chevron_right,
+                    onClick = {
+                        copyToClipboard(context, "sporteditor-config", repo.configJson())
+                        Toast.makeText(context, "配置 JSON 已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                    },
+                )
+                RowDivider()
+                SettingsActionRow(
+                    icon = R.drawable.ic_refresh,
+                    title = "从剪贴板导入配置",
+                    summary = "解析剪贴板中的配置 JSON，替换默认值与全部单应用覆盖并立即同步",
+                    trailingIcon = R.drawable.ic_chevron_right,
+                    onClick = {
+                        val text = readClipboard(context)
+                        if (text.isNullOrBlank()) {
+                            Toast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show()
+                        } else if (repo.importConfigJson(text)) {
+                            onRevision()
+                            Toast.makeText(context, "配置已导入并同步", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "导入失败：JSON 无效或缺少 default", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
             }
         }
         item {
@@ -329,6 +377,68 @@ fun OverviewScreen(
                     },
                 )
             }
+        }
+
+        item { SectionHeader("诊断") }
+        item {
+            GroupCard {
+                SettingsActionRow(
+                    icon = R.drawable.ic_dashboard,
+                    title = "读取目标进程状态（root）",
+                    summary = "读取已启用目标私有目录的 sporteditor_state，确认事件改写是否已生效",
+                    trailingIcon = R.drawable.ic_chevron_right,
+                    onClick = {
+                        scope.launch {
+                            val packages = TargetCatalog.all
+                                .filter { repo.configFor(it.packageName).enabled }
+                                .map { it.packageName }
+                            diagText = withContext(Dispatchers.IO) {
+                                if (packages.isEmpty()) {
+                                    "没有已启用的目标应用（默认开关与单应用开关均为关闭）"
+                                } else {
+                                    val states = Diagnostics.readTargetStates(packages)
+                                    if (states.isEmpty()) {
+                                        "未读取到状态文件（目标应用可能尚未启动、未触发计步事件，或未授予 root 权限）"
+                                    } else {
+                                        states.take(8).joinToString("\n") { st ->
+                                            val values = st.lastReported.entries.joinToString(", ") { (type, v) ->
+                                                val tag = when (type) {
+                                                    -2 -> "统一"
+                                                    -1 -> "合成"
+                                                    else -> type.toString()
+                                                }
+                                                "$tag=" + "%.1f".format(v)
+                                            }.ifEmpty { "暂无上报值" }
+                                            "${st.packageName}: $values"
+                                        } + if (states.size > 8) "\n… 共 ${states.size} 个目标有状态文件" else ""
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+                RowDivider()
+                SettingsActionRow(
+                    icon = R.drawable.ic_code,
+                    title = "复制模块日志（root）",
+                    summary = "抓取 logcat -s SportEditor 最近日志到剪贴板，便于排查 Hook 装载与配置来源",
+                    trailingIcon = R.drawable.ic_chevron_right,
+                    onClick = {
+                        scope.launch {
+                            val logs = withContext(Dispatchers.IO) { Diagnostics.readLogs() }
+                            if (logs.isBlank()) {
+                                Toast.makeText(context, "未读取到日志（需要 root 或最近没有模块日志）", Toast.LENGTH_SHORT).show()
+                            } else {
+                                copyToClipboard(context, "sporteditor-log", logs)
+                                Toast.makeText(context, "已复制 ${logs.lines().size} 行模块日志", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        diagText?.let { text ->
+            item { NoteText(text) }
         }
 
         item { SectionHeader("策略分布") }
@@ -404,4 +514,16 @@ private fun HeroCard(bound: Boolean, style: UiStyle) {
             }
         }
     }
+}
+
+private fun copyToClipboard(context: Context, label: String, text: String) {
+    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    manager.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+private fun readClipboard(context: Context): String? {
+    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+    val clip = manager.primaryClip ?: return null
+    if (clip.itemCount == 0) return null
+    return clip.getItemAt(0).coerceToText(context)?.toString()
 }

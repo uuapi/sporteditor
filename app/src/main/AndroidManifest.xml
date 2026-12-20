@@ -33,6 +33,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Quick Settings tile: toggles the default enable switch (forwards to remote prefs) -->
+        <service
+            android:name=".ui.SportEditorTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_tile"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Legacy Xposed / LSPosed manager recognition; the modern declaration lives in
              META-INF/xposed/{module.prop,java_init.list,scope.list}. -->
         <meta-data

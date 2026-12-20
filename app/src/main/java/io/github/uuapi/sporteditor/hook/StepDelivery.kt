@@ -175,7 +175,7 @@ internal class StepDelivery(
                 lastRaw = st.lastRaw + hardware.toFloat(),
             )
             stepState = shifted
-            store.save(SYNTH_STATE_TYPE, shifted)
+            store.save(StepEngine.SYNTH_STATE_KEY, shifted)
         }
     }
 
@@ -230,7 +230,7 @@ internal class StepDelivery(
             previous.epochDay != result.state.epochDay ||
             previous.lastReported != result.state.lastReported
         ) {
-            store.save(SYNTH_STATE_TYPE, result.state)
+            store.save(StepEngine.SYNTH_STATE_KEY, result.state)
         }
         synthLoaded = true
         deliverStepEvents(result.value)
@@ -242,7 +242,7 @@ internal class StepDelivery(
      */
     private fun resolveSyntheticState(raw: Float, elapsed: Long): StepEngine.DailyStepState? {
         if (synthLoaded) return stepState
-        var state = stepState ?: store.load(SYNTH_STATE_TYPE)?.copy(
+        var state = stepState ?: store.load(StepEngine.SYNTH_STATE_KEY)?.copy(
             // Restart the raw anchor at the current hardware counter: real steps taken while the
             // target process was dead must not be counted as synthetic delta.
             baselineRaw = raw - syntheticRaw.toFloat(),
@@ -252,7 +252,9 @@ internal class StepDelivery(
             initialized = true,
         )
         if (state == null) {
-            val rewritten = store.load(Sensor.TYPE_STEP_COUNTER) ?: store.load(Sensor.TYPE_STEP_DETECTOR)
+            val rewritten = store.load(StepEngine.UNIFIED_STATE_KEY)
+                ?: store.load(Sensor.TYPE_STEP_COUNTER)
+                ?: store.load(Sensor.TYPE_STEP_DETECTOR)
             if (rewritten != null && rewritten.initialized && rewritten.lastReported > 0f) {
                 state = StepEngine.DailyStepState(
                     epochDay = rewritten.epochDay,
@@ -333,7 +335,6 @@ internal class StepDelivery(
 
     private companion object {
         const val SCOPE = "StepDelivery"
-        const val SYNTH_STATE_TYPE = -1
         const val DEFAULT_CADENCE = 60
         const val IDLE_STEP_INTERVAL_MS = 500L
         const val MIN_STEP_INTERVAL_MS = 120L

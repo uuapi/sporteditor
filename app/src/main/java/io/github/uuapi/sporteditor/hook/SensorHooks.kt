@@ -13,9 +13,7 @@ import io.github.uuapi.sporteditor.core.StepEngine
 import io.github.uuapi.sporteditor.module.ModuleLog
 import io.github.uuapi.sporteditor.target.TargetApp
 import java.lang.reflect.Field
-import java.time.LocalDate
 import java.util.Calendar
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Step editing through the framework sensor queue (T1 + T2 + T3 + T5).
@@ -93,7 +91,7 @@ object SensorHooks {
             return
         }
 
-        val states = ConcurrentHashMap<Int, StepEngine.DailyStepState>()
+        val stepSource = StepSource(packageName, store)
 
         for (method in dispatchMethods) {
             runCatching {
@@ -137,21 +135,7 @@ object SensorHooks {
                             if (!active) return@runCatching
 
                             if (isStep) {
-                                val incremental = type == Sensor.TYPE_STEP_DETECTOR
-                                val previous = states[type] ?: store.load(type)?.also { states[type] = it }
-                                val result = StepEngine.transformDaily(
-                                    raw = values[0],
-                                    config = cfg,
-                                    previous = previous,
-                                    epochDay = LocalDate.now().toEpochDay(),
-                                    elapsedRealtime = SystemClock.elapsedRealtime(),
-                                    hour = hour,
-                                    incremental = incremental,
-                                    seed = "$packageName.$type",
-                                )
-                                values[0] = result.value
-                                states[type] = result.state
-                                if (shouldPersist(result.state, previous)) store.save(type, result.state)
+                                values[0] = stepSource.rewrite(type, values[0], cfg, hour)
                             } else if (cfg.simulate != SimulateMode.OFF) {
                                 // REWRITE + simulate: keep the real event stream but replace IMU /
                                 // pressure samples with walking-synchronised values during bursts.
@@ -188,7 +172,4 @@ object SensorHooks {
         System.arraycopy(source, 0, target, 0, minOf(source.size, target.size))
     }
 
-    /** Persist when the day or the reported value changed, or every event (cheap in-memory apply). */
-    private fun shouldPersist(current: StepEngine.DailyStepState, previous: StepEngine.DailyStepState?): Boolean =
-        previous == null || previous.epochDay != current.epochDay || previous.lastReported != current.lastReported
 }

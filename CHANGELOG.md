@@ -2,6 +2,26 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v1.3.0] — 剩余项：统一改写流、自隐藏、诊断、配置导入导出与快捷磁贴
+
+版本 1.2.0(4) → 1.3.0(5)。
+
+### 新增 / 变更
+- **统一改写流**（`hook/StepSource.kt`）：`REWRITE` 下 `STEP_COUNTER` 与 `STEP_DETECTOR` 合并为单一虚拟原始计数（`StepEngine.UNIFIED_STATE_KEY = -2`），同应用同时注册两种传感器时对外上报值一致且不双计（counter 权威，detector 仅在 2 秒内没有 counter 事件时累计）；`StepDelivery` 首次接管时优先继承统一状态。
+- **跨天归零选项**：新增配置键 `dailyReset`（Bool，默认 `false`，`default.*` 与 `app.<pkg>.*` 均支持；`ConfigCodec` / `ConfigJson` / UI 同步）。开启后新的一天从 0 重新累计，关闭时保持原「延续昨日上报值不回跳」语义。
+- **防检测自隐藏**（`hook/SelfHiding.kt`）：由 `HookInstaller` 在目标进程安装；从 `ApplicationPackageManager` 包/应用/Intent 查询结果中过滤 `io.github.uuapi.sporteditor`；从 `Throwable.getStackTrace()` 结果移除模块与 `libxposed` / `xposed` / `LSPosed` 栈帧；全部 fail-open。
+- **诊断与配置管理**（`module/Diagnostics.kt` + 概览页）：
+  - 「读取目标进程状态（root）」：读取已启用目标私有目录的 `sporteditor_state.xml`，展示每个目标最近上报值（区分统一 `-2` / 合成 `-1` / 传感器类型）；
+  - 「复制模块日志（root）」：抓取 `logcat -d -s SportEditor` 最近 120 行到剪贴板；
+  - 「复制配置 JSON」/「从剪贴板导入配置」：`SettingsRepository.importConfigJson` 解析并替换默认值与全部单应用覆盖（未知包忽略），同时写入本地与远程偏好；`ConfigJson.parseDocument` 提供解析。
+- **快捷设置磁贴**（`ui/SportEditorTileService.kt`）：点击切换「默认启用」开关并同步远程偏好；磁贴状态显示「默认启用中 / 默认已关闭」，不影响单应用覆盖。
+- **首次引导文案**：更新为 31 个目标、四类 Hook 策略与默认关闭说明。
+- **测试**：39 → **40 项** JVM 单测（新增 `dailyResetRestartsReportedCounterOnNewDay`）。
+- **文档**：README、CHANGELOG、`docs/architecture.md`、`docs/hook-protocol.md`、`docs/hook-porting-guide.md` 同步 v1.3.0。
+
+### 已知仍未做
+- 真机 / 模拟器运行时验证（按要求暂缓）；悬浮窗、导入导出文件（当前为剪贴板）、native 层与 `Thread.getAllStackTraces()` / `/proc` 级隐藏。
+
 ## [v1.2.0] — 按差距分析修复 P0 缺陷并升级拟真 / 配置 / Health Connect
 
 依据 `rea_work/近期同作用项目对比与不足_2026-12-20.md` 的修复清单，版本 1.1.0(3) → 1.2.0(4)。

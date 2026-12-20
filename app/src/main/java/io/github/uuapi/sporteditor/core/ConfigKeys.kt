@@ -38,4 +38,5 @@ object ConfigKeys {
     fun jitter(prefix: String) = prefix + "jitter"
     fun cadence(prefix: String) = prefix + "cadence"
     fun simulate(prefix: String) = prefix + "simulate"
+    fun dailyReset(prefix: String) = prefix + "dailyReset"
 }
