@@ -36,6 +36,10 @@ object TargetCatalog {
         TargetApp("com.heytap.health", "OPPO 健康", HookStrategy.SENSOR_LISTENER, TargetSpecial.OPPO_ENGINE),
         TargetApp("com.taobao.taobao", "淘宝", HookStrategy.SENSOR),
         TargetApp("com.jingdong.app.mall", "京东", HookStrategy.SENSOR),
+        // v1.2.0: current campus-running targets (generic sensor pipeline only; native integrity /
+        // face checks / server-side trajectory audits are outside the scope of this module).
+        TargetApp("com.zjwh.android_wh_physicalfitness", "运动世界校园", HookStrategy.SENSOR),
+        TargetApp("com.bxkj.student", "体适能", HookStrategy.SENSOR),
     )
 
     private val byPackage: Map<String, TargetApp> = all.associateBy { it.packageName }

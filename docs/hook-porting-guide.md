@@ -7,9 +7,9 @@
 
 ---
 
-## 实现状态（v1.1.0）
+## 实现状态（v1.2.0）
 
-本文档的 8 项技术已全部落地到 `sporteditor`，对应实现位置：
+本文档的 8 项技术已全部落地到 `sporteditor`，对应实现位置（v1.2.0 修订见下方「v1.2.0 实施修订」）：
 
 | 编号 | 状态 | 主要实现文件 |
 | --- | --- | --- |
@@ -20,7 +20,17 @@
 | T5 | ✅ 已实现 | `hook/VirtualSensorProvider.kt`、`core/ImuSynth.kt`、`hook/SensorDelivery.kt` |
 | T6 | ✅ 已实现 | `health/HealthConnectWriter.kt`、`ui/screens/OverviewScreen.kt` |
 | T7 | ✅ 已实现 | `module/SportEditorModule.kt`、`module/TargetContext.kt` |
-| T8 | ✅ 已实现 | `module/RemoteConfig.kt`（`TmpConfigSource`） |
+| T8 | ✅ 已实现（v1.2.0 改用 `Settings.Secure`） | `module/RemoteConfig.kt`（`SecureConfigSource`）、`module/SecureConfigPublisher.kt` |
+
+### v1.2.0 实施修订
+
+- **T2 / T5**：`hook/SensorDelivery.kt` 更名为 `hook/StepDelivery.kt`；合成步数不再固定 60 步/分，而是由 `core/ActivityRhythm.kt` 驱动并经 `StepEngine.transformDaily` 计入每日预算与步数模式；IMU 合成改为独立线程 50Hz（20ms），新增气压；REPLACE 仅在 `enabled && hour < endHour` 时阻断，关闭即恢复真实事件。
+- **T3**：合成接管流使用 `DailyStateStore` 的 `-1` 键；首次接管继承本应用 REWRITE 的 `lastReported`，切换模式与进程重启不回跳。
+- **T5**：`VirtualSensorProvider` 的 mock Sensor 改为通用硬件命名（不含模块标识），并补齐 `getDefaultSensor(int, boolean)` 与 `TYPE_PRESSURE`。
+- **T6**：`HealthConnectWriter` 改为 `core/HealthSessionPlanner.kt` 分时段写入（6–70 分钟、1–16 段、节奏 ≤200 步/分、不跨未来），确定性 `clientRecordId` 清理，写后 `COUNT_TOTAL` 回读；默认目标取 `dailyLimit + dailyJitter`。
+- **T8**：放弃对本机 `/data/local/tmp` 的读取（untrusted_app 在 SELinux 下不可读），改为 `Settings.Secure` 的 `sporteditor_config`（1s TTL，失败不缓存）+ `RemoteConfig` 500ms 快照缓存；设置页提供 root 一键发布并回读校验。下文 §9 中涉及 tmp 文件与 `applyAccel` 的描述为历史方案，以 `docs/hook-protocol.md` v1.2.0 为准。
+- **兼容性与默认值**：`StepConfig.enabled` 默认改为 `false`；`cadence` 语义改为「接管步频上限，0 = 自动 46–104 步/分」。
+- **测试**：39 项 JVM 单测（新增 `ActivityRhythmTest`、`ImuPressureTest`、`HealthSessionPlannerTest`、`DefaultsTest`）。
 
 ---
 

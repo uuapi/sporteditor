@@ -9,7 +9,7 @@ package io.github.uuapi.sporteditor.core
  * @property m           step increment (ADD / AUTO), multiplier (MULTIPLY) or fixed value (REPLACE)
  * @property max         upper bound for a single rewritten value (legacy) and default daily budget
  * @property auto        legacy mode flag; [mode] defaults from it when absent
- * @property enabled     master switch for this target
+ * @property enabled     master switch for this target; **default off** (opt-in per app / default)
  * @property endHour     hour of day (0..24) after which editing stops
  * @property mode        step mode; defaults to [StepMode.AUTO] / [StepMode.MULTIPLY] from [auto]
  * @property delivery    REWRITE (edit real events) or REPLACE (own the event stream)
@@ -22,7 +22,7 @@ data class StepConfig(
     val m: Int = DEFAULT_M,
     val max: Int = DEFAULT_MAX,
     val auto: Boolean = true,
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val endHour: Int = DEFAULT_END_HOUR,
     val mode: StepMode = if (auto) StepMode.AUTO else StepMode.MULTIPLY,
     val delivery: DeliveryMode = DeliveryMode.REWRITE,

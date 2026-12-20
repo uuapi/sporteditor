@@ -198,28 +198,4 @@ object StepEngine {
         val scaled = value * config.m
         return if (scaled <= config.max) StepResult(scaled, counter) else StepResult(value, 0)
     }
-
-    /**
-     * Perturbs accelerometer x/y/z so pedometer algorithms relying on peak detection keep
-     * counting while the device is stationary. [tick] is 1-based and increments per event.
-     */
-    fun applyAccel(values: FloatArray, tick: Int) {
-        if (values.size < 3) return
-        when {
-            tick % 3 == 0 -> {
-                values[0] *= 100f
-                values[1] -= 10f
-            }
-            tick % 2 == 0 -> {
-                values[0] *= 1000f
-                values[2] -= 20f
-                values[1] -= 5f
-            }
-            else -> {
-                values[0] *= 10f
-                values[2] += 20f
-                values[1] -= 15f
-            }
-        }
-    }
 }

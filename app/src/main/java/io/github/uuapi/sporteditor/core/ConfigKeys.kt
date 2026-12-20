@@ -16,8 +16,13 @@ object ConfigKeys {
     const val APP_PREFIX = "app."
     const val KEY_SYNC_STAMP = "pref_sync_time"
 
-    /** Optional JSON file channel shared with hooked processes (T8). */
-    const val TMP_CONFIG_PATH = "/data/local/tmp/sporteditor_config.json"
+    /**
+     * Settings.Secure key carrying the JSON config document (T8 replacement for the old
+     * /data/local/tmp file, which untrusted_app processes cannot read under SELinux).
+     * Written by the manager app through root `settings put secure ...`; readable by any app
+     * through ContentResolver without permissions; cached with a 1 second TTL on the hook side.
+     */
+    const val SECURE_CONFIG_KEY = "sporteditor_config"
 
     fun prefixFor(pkg: String?): String =
         if (pkg.isNullOrEmpty()) DEFAULT_PREFIX else "$APP_PREFIX$pkg."

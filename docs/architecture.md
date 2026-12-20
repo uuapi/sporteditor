@@ -7,20 +7,26 @@ io.github.uuapi.sporteditor
 ├── SportEditorApp                    Application：UiKit.initialize()，只做 COUI-Kit 的全局初始化
 ├── core/                             纯 Kotlin，无 Android 依赖（除 ConfigCodec 使用 SharedPreferences）
 │   ├── StepConfig                    配置数据类 + 归一化（m / max / auto / enabled / endHour）
-│   ├── StepEngine                    步数改写与加速度计扰动算法
+│   ├── StepEngine                    每日预算变换（transformDaily）与旧阶梯算法
+│   ├── ActivityRhythm                活动节律 / 步幅-速度模型（纯函数）
+│   ├── HealthSessionPlanner          Health Connect 会话分片规划（纯函数）
+│   ├── ConfigJson                    Settings.Secure JSON 编解码
 │   ├── ConfigKeys                    remote preferences 键名协议
 │   └── ConfigCodec                   StepConfig ↔ SharedPreferences
 ├── target/
 │   ├── HookStrategy                  策略枚举：SENSOR / SENSOR_LISTENER / WECHAT / ALIPAY
 │   ├── TargetApp                     目标应用描述
-│   └── TargetCatalog                 29 个目标应用（顺序 = xposed_scope）
+│   └── TargetCatalog                 31 个目标应用（顺序 = xposed_scope）
 ├── module/                           运行在目标进程中的 Hook 侧代码
-│   ├── SportEditorModule             XposedModule 入口（onModuleLoaded / onPackageLoaded）
-│   ├── RemoteConfig                  读取 remote preferences，fail-open 到默认值
+│   ├── SportEditorModule             XposedModule 入口（onModuleLoaded / onPackageReady，旧框架 onPackageLoaded 兜底）
+│   ├── RemoteConfig                  远程偏好 → Settings.Secure（1s TTL）→ 默认值，500ms 快照缓存
+│   ├── SecureConfigPublisher         设置 App 侧 root 发布 sporteditor_config
 │   └── ModuleLog                     双通道日志：logcat + libxposed log
 ├── hook/
 │   ├── HookInstaller                 按 HookStrategy 分派
-│   ├── SensorHooks                   dispatchSensorEvent / registerListener / 合成注入线程
+│   ├── SensorHooks                   dispatchSensorEvent：REWRITE 改写步数/IMU，REPLACE 仅活动期阻断
+│   ├── SensorRegistry                registerListener 映射与 handle→type
+│   ├── StepDelivery                  活动节律合成投递 + 50Hz IMU 线程 + 每日预算
 │   ├── WeChatHook                    微信 MicroMsg stepcounter 文件补丁线程
 │   └── AlipayHook                    支付宝计步 SDK 两个方法
 └── ui/                               设置 App（Compose + uikit）
@@ -71,8 +77,8 @@ io.github.uuapi.sporteditor
 
 1. **所有反射与回调 fail-open**：入口安装、每条 Hook 回调都用 `runCatching` 包裹，失败只记日志。
 2. **反射缓存**：`dispatchSensorEvent` 的 `Method` 与 `mSensorsEvents` 的 `Field` 在安装时解析一次，事件回调中只做 `Field.get`。
-3. **独立计数器**：`StepState` 为步数阶梯（`stepCounter`）、加速度计扰动（`accelTick`）、合成注入（`syntheticTick`）分别计数，避免原模块共用一个字段的串扰。
-4. **守护线程**：合成注入线程与微信文件补丁线程都是 daemon 线程，命名 `SportEditor-Injector` / `SportEditor-WeChat`，随进程退出。
+3. **独立状态**：`StepEngine.DailyStepState` 按传感器类型（或合成流键 `-1`）独立持久化；合成流首次接管继承 REWRITE 的 `lastReported`，切换模式不回跳。
+4. **定时线程**：步数合成走主线程 `Handler`（按活动节律自适应间隔），IMU 合成走 `HandlerThread("SportEditorImu")` 20ms（50Hz），微信文件补丁为守护线程 `SportEditor-WeChat`。
 5. **进程内幂等**：`SportEditorModule.installed` 是 `ConcurrentHashMap.newKeySet<String>()`，同一包名在同一进程只安装一次。
 
 ## 5. UI 设计要点
@@ -92,12 +98,28 @@ io.github.uuapi.sporteditor
 | `core/HandleTypeMap.kt` | 纯 Kotlin 的 handle → sensor type 映射表 |
 | `core/ImuSynth.kt` | 纯函数合成加速度计 / 陀螺仪 / 旋转矢量 |
 | `hook/SensorRegistry.kt` | Hook `registerListener*` / `unregisterListener*`，`getHandle()`、`mHandleToSensor`、`mSensorsEvents` 三级解析 |
-| `hook/SensorDelivery.kt` | listener 注册表 + `SensorEvent(int)` 合成事件 + Handler 投递 + 步频定时器 |
-| `hook/SensorHooks.kt` | 按 `delivery` 分流：rewrite 走 `transformDaily`；replace 阻断真实事件；接入 registry / delivery / 虚拟传感器 |
+| `hook/StepDelivery.kt` | listener 注册表 + `SensorEvent(int)` 合成事件 + Handler 投递 + 活动节律步数 + 50Hz IMU |
+| `hook/SensorHooks.kt` | 按 `delivery` 分流：rewrite 走 `transformDaily`（simulate 时替换 IMU/气压）；replace 仅在启用且活动窗口内阻断真实事件；接入 registry / delivery / 虚拟传感器 |
 | `hook/DailyStateStore.kt` | 目标应用私有偏好持久化每日状态（schema 3） |
 | `hook/VirtualSensorProvider.kt` | `getDefaultSensor` / `getSensorList` 返回 mock `Sensor` |
 | `hook/target/*.kt` | 悦动圈 / 微信 / 华为 / OPPO 专属 Hook 与 `TargetHooks` 分派 |
 | `module/TargetContext.kt` | Hook `Application.attach(Context)` 捕获目标 Context（兜底 `ActivityThread.currentApplication()`） |
-| `module/RemoteConfig.kt` | 远程偏好 + `TmpConfigSource`（`/data/local/tmp/sporteditor_config.json`，2s TTL） |
+| `module/RemoteConfig.kt` | 远程偏好 + `Settings.Secure` 的 `SecureConfigSource`（`sporteditor_config`，1s TTL）+ 500ms 解析快照缓存 |
 | `module/SportEditorModule.kt` | `onPackageReady` 入口、`PROP_CAP_REMOTE` 检测、热重载保存 handle 映射 |
-| `health/HealthConnectWriter.kt` | `StepsRecord` 先删后插、1,000,000 步分片、记录 id 持久化 |
+| `health/HealthConnectWriter.kt` | 按 `HealthSessionPlanner` 分时段写入 `StepsRecord`、确定性 clientRecordId 清理、写后回读（v1.2.0） |
+
+## 7. v1.2.0 新增组件与修订
+
+| 文件 | 职责 |
+| --- | --- |
+| `core/ActivityRhythm.kt` | 分钟块活动节律（burst / 静息、睡眠时段为 0）、`cadence` 上限、步幅-速度模型 |
+| `core/HealthSessionPlanner.kt` | Health Connect 当日会话规划：6–70 分钟、1–16 段、无重叠、不跨未来 |
+| `core/ConfigJson.kt` | `StepConfig` ↔ `Settings.Secure` JSON 文档编解码 |
+| `module/SecureConfigPublisher.kt` | root `settings put secure sporteditor_config '<json>'` 发布 |
+| `hook/StepDelivery.kt` | 取代 `SensorDelivery.kt`：合成步数接入 `transformDaily`、活动节律驱动、50Hz IMU 线程、模式切换与重启重锚 |
+| `core/ImuSynth.kt` | 新增 `altitude` / `pressure`（标准大气压换算） |
+| `hook/VirtualSensorProvider.kt` | 通用硬件命名 mock Sensor、`TYPE_PRESSURE`、`getDefaultSensor(int, boolean)` 重载 |
+| `core/StepEngine.kt` | 移除无调用方的 `applyAccel`（加速度计合成改由 `ImuSynth` 在 `simulate != off` 时完成） |
+| `hook/SensorHooks.kt` | REPLACE 仅在 `active` 时抑制；活动期 REPLACE+simulate 同时抑制真实 IMU；REWRITE+simulate 替换 IMU/气压样本 |
+| `core/StepConfig.kt` / `ConfigCodec.kt` | `enabled` 默认 `false` |
+| `app/src/test/.../RhythmAndHealthTest.kt` | 节律、气压、Health 分片与默认值测试（总数 39） |

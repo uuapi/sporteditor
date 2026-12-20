@@ -2,6 +2,29 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v1.2.0] — 按差距分析修复 P0 缺陷并升级拟真 / 配置 / Health Connect
+
+依据 `rea_work/近期同作用项目对比与不足_2026-12-20.md` 的修复清单，版本 1.1.0(3) → 1.2.0(4)。
+
+### 修复（P0）
+- **接管模式（`delivery = replace`）不再吞步数**：`SensorHooks` 仅在 `enabled && hour < endHour` 时才阻断真实步数事件；关闭开关或过截止时间后放行真实值，不再冻结计数。
+- **接管模式接入每日预算与步数模式**：`StepDelivery` 合成步数改走 `StepEngine.transformDaily`（使用独立持久化状态 `SYNTH_STATE_TYPE = -1`），`mode / m / dailyLimit / jitter` 全部生效；首次接管会继承同应用 REWRITE 已上报值，切换模式不回跳；硬件基线晚到或进程重启时重锚 `baselineRaw`，避免把真实步数算入合成增量。
+- **配置通道替换**：移除对目标进程不可读的 `/data/local/tmp/sporteditor_config.json`（SELinux `shell_data_file`），改为 `Settings.Secure` key `sporteditor_config`（JSON，`ContentResolver` 免权限读取，1s TTL；失败不缓存）。新增 `ConfigJson`、`SecureConfigPublisher`（`su -c settings put secure ...`）与概览页「配置通道 → 发布配置到 Settings.Secure」按钮（发布后回读校验）；Hook 侧新增 500ms 配置快照缓存。
+- **默认关闭**：`StepConfig.enabled` 与 `ConfigCodec` 缺省值改为 `false`，需在 App 内显式开启；旧配置已写入 `on = true` 的继续生效。
+- **去掉模块标识**：`VirtualSensorProvider` 的 mock `Sensor` 改用通用硬件名称（`LSM6DSO Accelerometer`、`BMP390 Pressure` 等）与 `STMicroelectronics` / `Bosch` 厂商，不再出现 `SportEditor`；补齐 `getDefaultSensor(int, boolean)` 重载与 `TYPE_PRESSURE`。
+- **清理死代码并补齐 IMU**：移除未使用的 `StepEngine.applyAccel` 及其测试；`simulate != off` 时 `REWRITE` 模式在活动 burst 内同步替换加速度计 / 陀螺仪 / 旋转矢量 / 气压样本，`REPLACE` 模式阻断真实 IMU 并改为 **50Hz 独立线程**合成；`ImuSynth` 新增海拔与气压（标准大气压换算）。
+
+### 新增
+- **活动节律** `core/ActivityRhythm.kt`：按 4 分钟块确定性生成活动 burst / 静息段（23:30–06:30 全静息），步频 46–104 步/分并受 `cadence` 上限约束；提供步幅-速度模型 `impliedSpeedMps`（步行 0.66–0.80m / 跑步 1.10–1.34m）。`cadence` 语义改为「接管步频上限，0 = 自动节律」。
+- **Health Connect 拟真写入**：新增 `core/HealthSessionPlanner.kt`，把当日目标拆成 1–16 段 6–70 分钟、节奏 ≤200 步/分、无重叠且不跨未来的 `StepsRecord`；默认目标改为「`dailyLimit` + 当日抖动」（固定值模式取 `m`）；写入使用确定性 `clientRecordId`（`sporteditor-<day>-<i>`），清理时同时按保存的 record id 与当日/次日 client id 删除；写后 `StepsRecord.COUNT_TOTAL` 回读并在 Toast 显示段数与回读值。
+- **目标扩展**：新增运动世界校园 `com.zjwh.android_wh_physicalfitness`、体适能 `com.bxkj.student`（通用传感器链路，`scope.list` 与 `arrays.xml` 同步，共 31 个目标）。
+- **测试**：31 → **39 项** JVM 单测（新增 `ActivityRhythmTest`、`ImuPressureTest`、`HealthSessionPlannerTest`、`DefaultsTest`，移除 `applyAccel` 测试；`TargetCatalogTest` 更新为 31 个目标）。
+- **文档**：README、`docs/architecture.md`、`docs/hook-protocol.md`、`docs/hook-porting-guide.md` 同步 v1.2.0 行为；明确默认关闭、配置通道、活动节律、Health Connect 与剩余限制。
+
+### 已知未完成（后续）
+- 真机/模拟器运行时验证；`STEP_COUNTER` 与 `STEP_DETECTOR` 在 `REWRITE` 模式仍各存一份状态。
+- 诊断 / 自检页、包名与堆栈自隐藏、快捷开关 / 悬浮窗、配置导入导出、跨天语义可选模式。
+
 ## [v1.1.0] — 按移植指南完成 T1–T8 全部实现
 
 按 [docs/hook-porting-guide.md](docs/hook-porting-guide.md) 完成 8 项技术落地，版本号 1.0.1(2) → 1.1.0(3)。

@@ -18,7 +18,7 @@ object ConfigCodec {
         val m = prefs.safeInt(ConfigKeys.m(prefix), StepConfig.DEFAULT_M)
         val max = prefs.safeInt(ConfigKeys.max(prefix), StepConfig.DEFAULT_MAX)
         val auto = prefs.safeBoolean(ConfigKeys.auto(prefix), true)
-        val enabled = prefs.safeBoolean(ConfigKeys.on(prefix), true)
+        val enabled = prefs.safeBoolean(ConfigKeys.on(prefix), false)
         val end = prefs.safeInt(ConfigKeys.end(prefix), StepConfig.DEFAULT_END_HOUR)
         val mode = StepMode.from(prefs.safeString(ConfigKeys.mode(prefix), null))
             ?: if (auto) StepMode.AUTO else StepMode.MULTIPLY

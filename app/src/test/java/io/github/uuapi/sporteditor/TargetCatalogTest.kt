@@ -14,8 +14,8 @@ class TargetCatalogTest {
 
     @Test
     fun catalogMatchesTheDeclaredScopeCount() {
-        assertEquals(29, TargetCatalog.all.size)
-        assertEquals(29, TargetCatalog.all.map { it.packageName }.toSet().size)
+        assertEquals(31, TargetCatalog.all.size)
+        assertEquals(31, TargetCatalog.all.map { it.packageName }.toSet().size)
         assertTrue(TargetCatalog.all.all { it.label.isNotBlank() })
     }
 
@@ -78,5 +78,8 @@ class TargetCatalogTest {
         assertEquals(HookStrategy.SENSOR, TargetCatalog.find("com.huawei.health")!!.strategy)
         assertEquals(HookStrategy.SENSOR, TargetCatalog.find("com.taobao.taobao")!!.strategy)
         assertEquals(HookStrategy.SENSOR, TargetCatalog.find("com.sina.weibo")!!.strategy)
+        assertEquals(HookStrategy.SENSOR, TargetCatalog.find("com.zjwh.android_wh_physicalfitness")!!.strategy)
+        assertEquals(HookStrategy.SENSOR, TargetCatalog.find("com.bxkj.student")!!.strategy)
+        assertEquals(TargetSpecial.NONE, TargetCatalog.find("com.bxkj.student")!!.special)
     }
 }

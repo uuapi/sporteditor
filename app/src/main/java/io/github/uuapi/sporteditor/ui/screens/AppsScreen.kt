@@ -298,8 +298,8 @@ private fun AppDetail(
                 )
                 RowDivider()
                 StepperRow(
-                    title = "步频（接管模式）",
-                    summary = "接管事件源时每分钟投递的步数，0 表示默认 60",
+                    title = "步频上限（接管模式）",
+                    summary = "接管事件源时的步频上限（步/分钟）；0 表示随活动节律在 46–104 间自动变化",
                     value = "${draft.cadence}",
                     canDecrease = draft.cadence > 0,
                     canIncrease = draft.cadence < StepConfig.MAX_CADENCE,

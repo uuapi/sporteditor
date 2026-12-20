@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import io.github.libxposed.service.XposedService
 import io.github.uuapi.sporteditor.core.ConfigCodec
+import io.github.uuapi.sporteditor.core.ConfigJson
 import io.github.uuapi.sporteditor.core.ConfigKeys
 import io.github.uuapi.sporteditor.core.StepConfig
 import io.github.uuapi.sporteditor.target.TargetCatalog
@@ -83,6 +84,18 @@ class SettingsRepository(context: Context) {
             val config = if (hasOverride(target.packageName)) configFor(target.packageName) else default
             config.enabled && config.m >= StepConfig.MIN_M
         }
+    }
+
+    /**
+     * Serialises the whole local state (defaults + per-app overrides) as the JSON document
+     * accepted by the `Settings.Secure` channel (`sporteditor_config`).
+     */
+    fun configJson(): String {
+        val apps = LinkedHashMap<String, StepConfig>()
+        for (target in TargetCatalog.all) {
+            if (hasOverride(target.packageName)) apps[target.packageName] = configFor(target.packageName)
+        }
+        return ConfigJson.encodeDocument(defaultConfig(), apps)
     }
 
     /** Replays every local setting into remote preferences when the service (re)connects. */

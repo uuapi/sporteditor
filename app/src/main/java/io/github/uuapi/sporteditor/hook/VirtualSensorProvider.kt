@@ -22,6 +22,7 @@ internal object VirtualSensorProvider {
         Sensor.TYPE_ACCELEROMETER,
         Sensor.TYPE_GYROSCOPE,
         Sensor.TYPE_ROTATION_VECTOR,
+        Sensor.TYPE_PRESSURE,
     )
 
     private val cache = ConcurrentHashMap<Int, Sensor?>()
@@ -32,8 +33,12 @@ internal object VirtualSensorProvider {
         for (className in classes) {
             val cls = runCatching { Class.forName(className, false, classLoader) }.getOrNull() ?: continue
 
-            val defaultSensor = runCatching { cls.getDeclaredMethod("getDefaultSensor", Int::class.javaPrimitiveType) }.getOrNull()
-            if (defaultSensor != null) {
+            val defaultSensors = runCatching {
+                cls.declaredMethods.filter {
+                    it.name == "getDefaultSensor" && it.parameterTypes.firstOrNull() == Int::class.javaPrimitiveType
+                }
+            }.getOrDefault(emptyList())
+            for (defaultSensor in defaultSensors) {
                 runCatching {
                     module.hook(defaultSensor)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
@@ -94,7 +99,8 @@ internal object VirtualSensorProvider {
         val typeSet = setInt(sensor, listOf("mType", "type"), type) || setIntMethod(sensor, listOf("setType"), type)
         if (!typeSet) return null
         setString(sensor, listOf("mName", "name"), nameFor(type))
-        setString(sensor, listOf("mVendor", "vendor"), "SportEditor")
+        setString(sensor, listOf("mVendor", "vendor"), vendorFor(type))
+        setString(sensor, listOf("mStringType", "stringType"), stringTypeFor(type))
         setInt(sensor, listOf("mVersion", "version"), 1)
         setInt(sensor, listOf("mHandle", "handle"), 0x7F00 + type)
         setFloat(sensor, listOf("mMaxRange", "maxRange"), 1000f)
@@ -105,13 +111,30 @@ internal object VirtualSensorProvider {
         return sensor
     }
 
+    /** Generic hardware-style names so the virtual sensor does not advertise a module name. */
     private fun nameFor(type: Int): String = when (type) {
-        Sensor.TYPE_STEP_COUNTER -> "SportEditor Step Counter"
-        Sensor.TYPE_STEP_DETECTOR -> "SportEditor Step Detector"
-        Sensor.TYPE_ACCELEROMETER -> "SportEditor Accelerometer"
-        Sensor.TYPE_GYROSCOPE -> "SportEditor Gyroscope"
-        Sensor.TYPE_ROTATION_VECTOR -> "SportEditor Rotation Vector"
-        else -> "SportEditor Sensor $type"
+        Sensor.TYPE_STEP_COUNTER -> "Step Counter Sensor"
+        Sensor.TYPE_STEP_DETECTOR -> "Step Detector Sensor"
+        Sensor.TYPE_ACCELEROMETER -> "LSM6DSO Accelerometer"
+        Sensor.TYPE_GYROSCOPE -> "LSM6DSO Gyroscope"
+        Sensor.TYPE_ROTATION_VECTOR -> "Rotation Vector Sensor"
+        Sensor.TYPE_PRESSURE -> "BMP390 Pressure"
+        else -> "Hardware Sensor $type"
+    }
+
+    private fun vendorFor(type: Int): String = when (type) {
+        Sensor.TYPE_ROTATION_VECTOR -> "Bosch"
+        else -> "STMicroelectronics"
+    }
+
+    private fun stringTypeFor(type: Int): String = when (type) {
+        Sensor.TYPE_STEP_COUNTER -> "android.sensor.step_counter"
+        Sensor.TYPE_STEP_DETECTOR -> "android.sensor.step_detector"
+        Sensor.TYPE_ACCELEROMETER -> "android.sensor.accelerometer"
+        Sensor.TYPE_GYROSCOPE -> "android.sensor.gyroscope"
+        Sensor.TYPE_ROTATION_VECTOR -> "android.sensor.rotation_vector"
+        Sensor.TYPE_PRESSURE -> "android.sensor.pressure"
+        else -> "android.sensor.unknown"
     }
 
     private fun setInt(target: Any, names: List<String>, value: Int): Boolean {

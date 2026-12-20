@@ -31,5 +31,7 @@
         <item>com.heytap.health</item>
         <item>com.taobao.taobao</item>
         <item>com.jingdong.app.mall</item>
+        <item>com.zjwh.android_wh_physicalfitness</item>
+        <item>com.bxkj.student</item>
     </string-array>
 </resources>

@@ -1,5 +1,6 @@
 package io.github.uuapi.sporteditor.ui.screens
 
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
@@ -46,14 +47,18 @@ import com.uuapi.uikit.theme.UiStyle
 import com.uuapi.uikit.theme.styleShapeLg
 import com.uuapi.uikit.theme.styleSurface
 import io.github.uuapi.sporteditor.R
+import io.github.uuapi.sporteditor.core.ConfigKeys
 import io.github.uuapi.sporteditor.core.StepConfig
 import io.github.uuapi.sporteditor.core.StepMode
 import io.github.uuapi.sporteditor.health.HealthConnectWriter
+import io.github.uuapi.sporteditor.module.SecureConfigPublisher
 import io.github.uuapi.sporteditor.target.TargetCatalog
 import io.github.uuapi.sporteditor.ui.SettingsRepository
 import io.github.uuapi.sporteditor.ui.components.StatTile
 import io.github.uuapi.sporteditor.ui.components.StepperRow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val STEP_M = 10
 private const val STEP_MAX = 5_000
@@ -81,11 +86,16 @@ fun OverviewScreen(
     ) { granted ->
         if (granted.contains(writePermission)) {
             scope.launch {
-                val total = repo.defaultConfig().max.toLong()
-                val ok = HealthConnectWriter.instance.applySteps(context.applicationContext, total)
+                val total = HealthConnectWriter.targetSteps(repo.defaultConfig())
+                val outcome = HealthConnectWriter.instance.applySteps(context.applicationContext, total)
                 Toast.makeText(
                     context,
-                    if (ok) "已写入 Health Connect：$total 步" else "写入失败，请检查 Health Connect 状态",
+                    if (outcome.ok) {
+                        "已写入 Health Connect：${outcome.written} 步（${outcome.sessions} 段" +
+                            (outcome.readBack?.let { "，回读 $it 步" } ?: "") + "）"
+                    } else {
+                        "写入失败，请检查 Health Connect 状态"
+                    },
                     Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -146,7 +156,7 @@ fun OverviewScreen(
                 SettingsSwitchRow(
                     icon = R.drawable.ic_nav_status,
                     title = "默认启用",
-                    summary = "未单独配置的目标应用都会跟随下面这组默认参数",
+                    summary = "默认关闭；开启后，未单独配置的目标应用才会跟随下面这组默认参数",
                     checked = config.enabled,
                     onChange = {
                         repo.saveDefault(config.copy(enabled = it))
@@ -243,13 +253,54 @@ fun OverviewScreen(
             }
         }
 
+        item { SectionHeader("配置通道") }
+        item {
+            GroupCard {
+                SettingsActionRow(
+                    icon = R.drawable.ic_code,
+                    title = "发布配置到 Settings.Secure",
+                    summary = "需 root：写入 sporteditor_config，重启或远程偏好未连接时目标应用仍可读取",
+                    trailingIcon = R.drawable.ic_chevron_right,
+                    onClick = {
+                        scope.launch {
+                            val appContext = context.applicationContext
+                            val result = withContext(Dispatchers.IO) {
+                                val json = repo.configJson()
+                                val published = SecureConfigPublisher.publish(json)
+                                if (!published.ok) {
+                                    published
+                                } else {
+                                    val stored = runCatching {
+                                        Settings.Secure.getString(appContext.contentResolver, ConfigKeys.SECURE_CONFIG_KEY)
+                                    }.getOrNull()
+                                    SecureConfigPublisher.Result(stored == json, published.output)
+                                }
+                            }
+                            Toast.makeText(
+                                context,
+                                if (result.ok) {
+                                    "已发布到 Settings.Secure（${ConfigKeys.SECURE_CONFIG_KEY}）"
+                                } else {
+                                    "发布失败：${result.output.ifBlank { "请检查 root 授权" }}"
+                                },
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                )
+            }
+        }
+        item {
+            NoteText("配置读取顺序：libxposed 远程偏好 → Settings.Secure（sporteditor_config，1 秒缓存）→ 内置默认值。")
+        }
+
         item { SectionHeader("系统健康出口") }
         item {
             GroupCard {
                 SettingsActionRow(
                     icon = R.drawable.ic_qs_tile,
                     title = "同步到 Health Connect",
-                    summary = "把默认上限 ${config.max} 步写入今天的 StepsRecord（需授权写入步数）",
+                    summary = "按活动时段分片写入今日目标步数（默认预算 + 当日抖动，写后回读确认）",
                     trailingIcon = R.drawable.ic_chevron_right,
                     onClick = {
                         val appContext = context.applicationContext
@@ -258,11 +309,16 @@ fun OverviewScreen(
                         } else {
                             scope.launch {
                                 if (HealthConnectWriter.instance.hasWritePermission(appContext)) {
-                                    val total = repo.defaultConfig().max.toLong()
-                                    val ok = HealthConnectWriter.instance.applySteps(appContext, total)
+                                    val total = HealthConnectWriter.targetSteps(repo.defaultConfig())
+                                    val outcome = HealthConnectWriter.instance.applySteps(appContext, total)
                                     Toast.makeText(
                                         context,
-                                        if (ok) "已写入 Health Connect：$total 步" else "写入失败，请检查权限",
+                                        if (outcome.ok) {
+                                            "已写入 Health Connect：${outcome.written} 步（${outcome.sessions} 段" +
+                                                (outcome.readBack?.let { "，回读 $it 步" } ?: "") + "）"
+                                        } else {
+                                            "写入失败，请检查权限"
+                                        },
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 } else {

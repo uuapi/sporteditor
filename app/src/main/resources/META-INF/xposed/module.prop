@@ -1,7 +1,7 @@
 name=运动修改器
-description=修改目标应用的运动步数 —— handle 映射、改写/接管双模式、每日预算、微信/华为/悦动圈/OPPO 专属 Hook；COUI / Miuix 双皮肤设置界面
-version=1.1.0
-versionCode=3
+description=修改目标应用的运动步数 —— 活动节律、每日预算、改写/接管双模式、Settings.Secure 配置通道、微信/华为/悦动圈/OPPO 专属 Hook；默认关闭，COUI / Miuix 双皮肤
+version=1.2.0
+versionCode=4
 author=uuapi
 minApiVersion=102
 targetApiVersion=102

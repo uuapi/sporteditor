@@ -2,7 +2,6 @@ package io.github.uuapi.sporteditor
 
 import io.github.uuapi.sporteditor.core.StepConfig
 import io.github.uuapi.sporteditor.core.StepEngine
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -83,27 +82,5 @@ class StepEngineTest {
         assertEquals(StepConfig.MAX_M, huge.m)
         assertEquals(StepConfig.MAX_MAX, huge.max)
         assertEquals(0, huge.endHour)
-    }
-
-    @Test
-    fun accelTransformCyclesEveryThreeTicks() {
-        val values = floatArrayOf(2f, 10f, 5f)
-        StepEngine.applyAccel(values, tick = 1) // else branch: *10, y-15, z+20
-        assertArrayEquals(floatArrayOf(20f, -5f, 25f), values, 0.001f)
-
-        val values2 = floatArrayOf(2f, 10f, 5f)
-        StepEngine.applyAccel(values2, tick = 2) // %2==0: *1000, y-5, z-20
-        assertArrayEquals(floatArrayOf(2000f, 5f, -15f), values2, 0.001f)
-
-        val values3 = floatArrayOf(2f, 10f, 5f)
-        StepEngine.applyAccel(values3, tick = 3) // %3==0: *100, y-10
-        assertArrayEquals(floatArrayOf(200f, 0f, 5f), values3, 0.001f)
-    }
-
-    @Test
-    fun shortAccelArrayIsLeftUntouched() {
-        val values = floatArrayOf(1f, 2f)
-        StepEngine.applyAccel(values, tick = 2)
-        assertArrayEquals(floatArrayOf(1f, 2f), values, 0.001f)
     }
 }
