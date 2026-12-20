@@ -70,14 +70,21 @@ internal class SensorRegistry(private val packageName: String) {
                         val sensor = args.firstOrNull { it is Sensor } as? Sensor
                         val handler = args.firstOrNull { it is Handler } as? Handler
                         val result = chain.proceed()
+                        val isMock = sensor != null && VirtualSensorProvider.isMock(sensor)
+                        var effective = result
                         runCatching {
                             if (sensor != null) {
                                 sensorHandle(sensor)?.let { types.put(it, sensor.type) }
                                 // Boolean false means registration was refused; Unit/null is a void success.
-                                if (listener != null && result != false) delivery.register(listener, sensor, handler)
+                                // Mock sensors are unknown to the framework, so accept them ourselves
+                                // and let StepDelivery feed the synthetic stream to this listener.
+                                if (listener != null && (result != false || isMock)) {
+                                    delivery.register(listener, sensor, handler)
+                                }
+                                if (isMock && result == false) effective = true
                             }
                         }.onFailure { ModuleLog.w(SCOPE, "$packageName: register capture failed", it) }
-                        result
+                        effective
                     }
                 registerHooks++
             }.onFailure { ModuleLog.w(SCOPE, "$packageName: failed to hook ${method.name}", it) }

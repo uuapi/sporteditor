@@ -1,7 +1,7 @@
 name=运动修改器
 description=修改目标应用的运动步数 —— 活动节律、每日预算、统一步数流、Settings.Secure 配置通道、自隐藏与诊断、专属 Hook；默认关闭，COUI / Miuix 双皮肤
-version=1.3.0
-versionCode=5
+version=1.3.1
+versionCode=6
 author=uuapi
 minApiVersion=102
 targetApiVersion=102

@@ -55,7 +55,7 @@
 | 微信计步文件 / 支付宝 SDK | 保留原策略：`MicroMsg/*stepcounter.cfg` 序列化回写；`SyncRequestBuilder.dailyCount(int)` 与 `PedometerAgent.readDailyStep()` |
 | 双皮肤设置界面 | COUI / Miuix 一键切换，支持配色模式、15 个主色种子、9 种调色板、3 档对比度、磨砂玻璃底栏 |
 | 安全默认 | 所有应用默认关闭（`enabled = false`），在 LSPosed 作用域之外还需显式开启默认开关或单应用开关才会改写；旧版已写入 `default.on=true` 的用户配置不受影响 |
-| 完整工程化 | Gradle 9.7.1 构建、40 项 JVM 单测、lint 0 error、R8 release 构建、GitHub Actions CI 与 release 流程 |
+| 完整工程化 | Gradle 9.7.1 构建、40 项 JVM 单测、lint 0 error、R8 release 构建、GitHub Actions CI 与 release 流程；OPPO Pad 3（Android 16 / LSPosed 2.2.2）真机端到端验证通过（见 [docs/device-verification.md](docs/device-verification.md)） |
 
 ## 界面与设计体系
 
@@ -187,7 +187,7 @@ Release 签名（可选）：通过环境变量或 `local.properties` 提供，�
 
 未配置时 Release 包回退为 debug 签名并打印警告，仅用于本地验证。
 
-版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `5 / 1.3.0`（与 `module.prop` 一致）。
+版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `6 / 1.3.1`（与 `module.prop` 一致）。
 
 ### 远程偏好键
 
@@ -234,7 +234,7 @@ sporteditor/
 │       │   ├── resources/META-INF/xposed/  # module.prop · java_init.list · scope.list
 │       │   └── res/                     # 字符串、主题、向量图标
 │       └── test/java/…                  # StepEngineTest · DailyStepEngineTest · RhythmAndHealthTest · TargetCatalogTest · SupportTest
-├── docs/                                # 架构 · Hook 协议 · 移植指南 · 设计体系 · 来源说明
+├── docs/                                # 架构 · Hook 协议 · 移植指南 · 设计体系 · 来源说明 · 真机验证
 ├── .github/                             # CI、Release、Issue 模板
 ├── update.json                          # LSPosed 仓库更新清单
 ├── CHANGELOG.md
@@ -257,12 +257,12 @@ sporteditor/
 - 活动节律与每日预算是**统计意义上的拟真**：不包含定位/位移数据，无法满足按「配速 / 步频 / 轨迹 / 环境」多维交叉审计的校园跑平台（如运动世界校园的 native 点位校验、人脸抽检、服务端轨迹审计）；新增的运动世界校园、体适能仅启用通用传感器 Hook，不保证通过其风控。
 - 微信专属 Hook 绑定了 8.0.72–8.0.80 的混淆类名（`com.tencent.mm.plugin.sport.model.{c0,g,m}`），版本变化时自动退回通用传感器 Hook 与文件补丁。
 - 华为模型层 Hook 需要类 `SportBasicInfo` 存在；OPPO 数据引擎 Hook 为版本相关的尽力而为实现，两者失败时都不影响通用传感器 Hook。
-- 虚拟传感器（`simulate = full`）依赖反射填充 `Sensor` 字段，个别 ROM 可能不生效并自动回退真实传感器；mock Sensor 使用通用硬件命名（如 LSM6DSO / BMP390），不包含模块标识。
+- 虚拟传感器（`simulate = full`）依赖反射填充 `Sensor` 字段，个别 ROM 可能不生效并自动回退真实传感器；mock Sensor 使用通用硬件命名（如 LSM6DSO / BMP390），不包含模块标识；`SensorRegistry` 会对 mock `Sensor` 的 `registerListener` 放行并接入合成事件流。
 - Health Connect 需要 Android 14+ 或已安装 Health Connect，且用户授予 `WRITE_STEPS` 权限；写入值为默认预算 + 当日抖动（固定值模式取 `m`），按活动时段分片，写后可回读当日总步数。
 - 诊断功能（读取目标状态、抓取日志）与配置发布到 `Settings.Secure` 依赖 root（`su`）；无 root 时提示失败，不影响远程偏好主通道。
 - 快捷设置磁贴切换的是「默认启用」开关，已单独配置的应用覆盖不受影响；磁贴服务需要系统支持 QS_TILE（Android 7+ 均支持）。
-- `SelfHiding` 仅过滤 Java 层包列表与 `Throwable.getStackTrace`，不处理 native 检测、`Thread.getAllStackTraces()`、`/proc` 扫描或设备指纹；属于降低风险的轻量措施。
-- 尚未在真机 / 模拟器上做运行时验证；`DailyStateStore`、`SecureConfigSource`、`StepDelivery`、`StepSource`、`SelfHiding`、`Diagnostics` 等 Android 侧逻辑目前仅通过编译、lint 与纯 Kotlin 单测覆盖。
+- `SelfHiding` 仅过滤 Java 层包列表与 `Throwable.getStackTrace`，不处理 native 检测、`Thread.getAllStackTraces()`、`/proc` 扫描、设备指纹以及直接 `getPackageInfo` 查询；属于降低风险的轻量措施。
+- 已在 OPPO Pad 3（Android 16 / API 36，LSPosed 2.2.2 / API 102）用测试目标 `com.my.mypedometer` 完成核心链路真机验证（注入、透传、REWRITE、REPLACE + 活动节律 + 每日预算 + 50Hz IMU / 气压、虚拟传感器注册、关闭恢复、自隐藏列表过滤）；详见 [docs/device-verification.md](docs/device-verification.md)。Health Connect 写入、依赖 root 的 `Settings.Secure` 发布 / 诊断、快捷磁贴点击、配置剪贴板导入导出与专属 Hook 尚未真机覆盖。
 
 ## 许可与致谢
 

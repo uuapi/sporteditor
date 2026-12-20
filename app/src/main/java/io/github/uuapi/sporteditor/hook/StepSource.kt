@@ -4,6 +4,7 @@ import android.hardware.Sensor
 import android.os.SystemClock
 import io.github.uuapi.sporteditor.core.StepConfig
 import io.github.uuapi.sporteditor.core.StepEngine
+import io.github.uuapi.sporteditor.core.StepMode
 import java.time.LocalDate
 
 /**
@@ -46,26 +47,82 @@ internal class StepSource(
             loaded = true
         }
 
+        val day = LocalDate.now().toEpochDay()
+        val fresh = state == null
+        var advanced = false
+
         if (type == Sensor.TYPE_STEP_COUNTER) {
             val previous = lastCounterRaw
-            if (state == null && virtualRaw == 0f) {
+            if (fresh && virtualRaw == 0f) {
                 // Fresh stream: seed from the hardware counter so the first reported value is the
-                // real cumulative count instead of 0.
+                // real cumulative count instead of 0; a baseline event is not a step.
                 virtualRaw = raw.coerceAtLeast(0f)
-            } else if (previous != null && raw > previous) {
-                virtualRaw += raw - previous
+                lastCounterRaw = raw
+                lastCounterAt = now
+                if (cfg.mode != StepMode.REPLACE) {
+                    val baseline = StepEngine.DailyStepState(
+                        epochDay = day,
+                        baselineRaw = virtualRaw,
+                        lastRaw = virtualRaw,
+                        dayStartReported = virtualRaw,
+                        lastReported = virtualRaw,
+                        dailyBudget = 0,
+                        autoCount = 0,
+                        elapsedRealtime = now,
+                        rawDeltaOffset = 0f,
+                        initialized = true,
+                    )
+                    state = baseline
+                    store.save(StepEngine.UNIFIED_STATE_KEY, baseline)
+                    return virtualRaw
+                }
+                advanced = true
+            } else if (previous == null) {
+                // State restored from storage (or seeded by a detector first): adopt the hardware
+                // value silently; real steps taken while the process was dead are not counted.
+                lastCounterRaw = raw
+                lastCounterAt = now
+            } else {
+                lastCounterAt = now
+                if (raw > previous) {
+                    virtualRaw += raw - previous
+                    advanced = true
+                }
+                lastCounterRaw = raw
             }
-            lastCounterRaw = raw
-            lastCounterAt = now
         } else {
             // Detector-only apps count every step; when the counter is also active it is
-            // authoritative to avoid double counting the same physical step.
-            if (now - lastCounterAt >= COUNTER_AUTHORITY_MS) {
-                virtualRaw += raw.coerceAtLeast(0f)
+            // authoritative. An ignored detector event must not advance AUTO-m mode either.
+            if (now - lastCounterAt < COUNTER_AUTHORITY_MS) {
+                return state?.lastReported ?: raw
+            }
+            val delta = raw.coerceAtLeast(0f)
+            if (delta > 0f) {
+                virtualRaw += delta
+                advanced = true
             }
         }
 
-        val day = LocalDate.now().toEpochDay()
+        if (!advanced && !fresh) return state?.lastReported ?: raw
+        if (!advanced && fresh) {
+            // A detector event with zero value (or a repeated baseline) still initialises state.
+            val init = StepEngine.DailyStepState(
+                epochDay = day,
+                baselineRaw = virtualRaw,
+                lastRaw = virtualRaw,
+                dayStartReported = virtualRaw,
+                lastReported = virtualRaw,
+                dailyBudget = 0,
+                autoCount = 0,
+                elapsedRealtime = now,
+                rawDeltaOffset = 0f,
+                initialized = true,
+            )
+            state = init
+            store.save(StepEngine.UNIFIED_STATE_KEY, init)
+            return virtualRaw
+        }
+
         val previousState = state
         val result = StepEngine.transformDaily(
             raw = virtualRaw,

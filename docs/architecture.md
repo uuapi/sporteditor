@@ -136,3 +136,10 @@ io.github.uuapi.sporteditor
 | `ui/SettingsRepository.kt` | 新增 `importConfigJson`：校验后替换默认值与全部单应用覆盖并镜像远程偏好 |
 | `core/StepConfig.kt` / `ConfigCodec.kt` / `ConfigKeys.kt` | 新增 `dailyReset`（跨天归零，默认 false） |
 | `hook/SensorHooks.kt` | REWRITE 步数改写委托 `StepSource`；安装 `SelfHiding`（经 `HookInstaller`） |
+
+## 9. v1.3.1 真机验证修订
+
+- `hook/StepSource.kt`：首个 counter 事件作为基线（不加 `m`、返回硬件原始值）；被忽略的 detector 事件直接返回 `lastReported`，避免 `AUTO` 重复计步；进程重启后不把停止期间真实步数计入增量。
+- `hook/SensorRegistry.kt`：`VirtualSensorProvider.isMock(sensor)` 为真时，即使框架 `registerListenerImpl` 返回 `false` 也接入 `StepDelivery` 并返回 `true`。
+- `target/TargetApp.kt`：策略描述同步为 v1.3 行为。
+- `docs/device-verification.md`：记录 OPPO Pad 3（Android 16 / LSPosed 2.2.2）测试目标 `com.my.mypedometer` 的验证结果与未覆盖项。

@@ -140,3 +140,9 @@ group：`sporteditor`（`ConfigKeys.GROUP`）
 - **诊断** `Diagnostics`：`su -c` 读取 `/data/data/<pkg>/shared_prefs/sporteditor_state.xml`（解析 `name="<pkg>.<type>.(lastReported|day)"`）与 `logcat -d -t 400 -s SportEditor`。
 - **配置导入导出**：`ConfigJson.parseDocument` 解析 `{default, apps}`；`SettingsRepository.importConfigJson` 校验 `default` 存在后整体替换（仅保留目录内包）并镜像远程偏好；`exportConfigJson` 即 `configJson()`。
 - **快捷磁贴**：`SportEditorTileService` 点击切换 `default.on`，绑定 `XposedServiceHelper` 后即时同步。
+
+## 12. v1.3.1 真机验证修订
+
+- **`StepSource` 基线 / 去重**：首个 counter 事件作为基线直接返回硬件原始值（`REPLACE` 模式仍走 `transformDaily`）；detector 在 counter 权威 2s 窗口内被忽略时直接返回 `state.lastReported`，不触发 `AUTO` 的 `+m`；counter 原始值未变不推进；进程重启后首个 counter 静默采用新的硬件基线，不统计进程停止期间的真实步数。
+- **mock Sensor 注册**：`SystemSensorManager.registerListenerImpl` 对 `VirtualSensorProvider` 创建的 mock `Sensor` 返回 `false` 时，`SensorRegistry` 仍调用 `StepDelivery.register(listener, mockSensor, handler)` 并把结果改为 `true`；合成 IMU / 气压（`simulate != off`）按 50Hz 投递到该 listener。
+- 真机验证矩阵与限制见 [device-verification.md](device-verification.md)。

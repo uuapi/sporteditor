@@ -83,6 +83,9 @@ internal object VirtualSensorProvider {
         return cfg.enabled && cfg.simulate == SimulateMode.FULL
     }
 
+    /** True when [sensor] is one of the mock Sensor instances created by this provider. */
+    fun isMock(sensor: Sensor?): Boolean = sensor != null && cache.containsValue(sensor)
+
     private fun mockSensor(classLoader: ClassLoader, type: Int): Sensor? =
         cache.getOrPut(type) { runCatching { create(classLoader, type) }.getOrNull() }
 

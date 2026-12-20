@@ -2,6 +2,29 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v1.3.1] — 真机验证修复：统一流计数边界与虚拟传感器注册放行
+
+在 OPPO Pad 3（OPD2415，Android 16 / API 36，LSPosed 2.2.2 / API 102）完成真机端到端验证，并根据实测修复两处问题。版本 1.3.0(5) → 1.3.1(6)。
+
+### 修复
+- **`StepSource` 计数边界**（真机发现）：
+  - `REWRITE` 下首个 `STEP_COUNTER` 事件仅作为基线，直接返回硬件原始计数（`REPLACE` 固定值模式除外），不再在基线事件上额外加 `m`；
+  - `STEP_DETECTOR` 在 2 秒 counter 权威窗口内被忽略时直接返回上次上报值，不再触发 `AUTO` 的每事件 `+m`（此前会出现同一物理步被 counter 与 detector 各计一次）；
+  - counter 原始值未前进（重复事件）同样不推进状态；进程重启后静默采用新的硬件基线，不把进程停止期间的真实步数计入合成/改写增量。
+- **虚拟传感器注册放行**（真机发现）：`VirtualSensorProvider` 新增 `isMock(sensor)`；`SensorRegistry` 在框架 `registerListenerImpl` 对 mock `Sensor` 返回 `false` 时，仍将 listener 注册到 `StepDelivery` 并把返回值改为 `true`，使缺少硬件的传感器（实测设备无气压计）也能收到 50Hz 合成气压/IMU 事件。
+- **UI 文案**：`TargetApp` 中 `SENSOR` / `SENSOR_LISTENER` 策略说明更新为当前改写/接管与精确注销语义（移除「100ms 节拍注入」「替换监听器」旧描述）。
+
+### 真机验证摘要
+详见新增 [docs/device-verification.md](docs/device-verification.md)（测试目标 `com.my.mypedometer` 位于 `rea_work/test_target`，不随仓库发布）：
+- LSPosed 注入、远程偏好连接、`dispatchSensorEvent` / `registerListener` / 虚拟传感器 / 自隐藏 Hook 均安装成功；
+- 默认关闭时真实传感器原样通过；`REWRITE` 能改写真实 detector 值（1.0 → 统一流上报值）并持久化 `-2` 状态；
+- `REPLACE + simulate=full` 时真实计步/IMU 被阻断，mock 气压传感器可枚举、可注册、以 50Hz 收到合成气压（约 1008.1 hPa），加速度计为 50Hz 合成值；独立 detector listener 每步收到 `1.0`，计数器按活动节律（约 0.84s/步 ≈ 71 步/分）以 `AUTO m=100` 增长（101 → 2401 → …，跨进程延续），预算为 `80000 + 抖动 1`；
+- 关闭单应用开关后 mock 传感器消失、合成停止，真实 counter / detector / accel 事件恢复通过；
+- `SelfHiding` 实测：`getInstalledPackages` / `getInstalledApplications` 中模块包名条目为 0（即使声明了 `<queries>` 可见性），探针栈帧命中 0；直接 `getPackageInfo` 仍可见（已知边界）。
+
+### 未在真机覆盖
+- Health Connect 写入（避免向测试设备健康数据写入伪造记录）、`Settings.Secure` 发布与基于 `su` 的诊断/日志读取（测试环境 adb shell 无可用 `su`）、快捷磁贴点击、配置 JSON 剪贴板导入导出、应用专属 Hook（微信/支付宝等目标未安装）。
+
 ## [v1.3.0] — 剩余项：统一改写流、自隐藏、诊断、配置导入导出与快捷磁贴
 
 版本 1.2.0(4) → 1.3.0(5)。

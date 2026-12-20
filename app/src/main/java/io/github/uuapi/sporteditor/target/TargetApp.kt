@@ -4,11 +4,11 @@ package io.github.uuapi.sporteditor.target
 enum class HookStrategy(val label: String, val description: String) {
     SENSOR(
         "传感器 Hook",
-        "拦截 dispatchSensorEvent：改写加速度计与计步传感器事件，并按 100ms 节拍注入合成事件",
+        "拦截 dispatchSensorEvent：改写计步值 / IMU 样本，或按活动节律与每日预算合成事件直投监听器",
     ),
     SENSOR_LISTENER(
         "传感器 Hook + 监听替换",
-        "在传感器 Hook 之外替换 registerListener 的监听器，接管步数回调",
+        "在传感器 Hook 之外由 SensorRegistry 记录监听器注册并精确注销，接管步数回调",
     ),
     WECHAT(
         "微信计步文件",
