@@ -1,6 +1,6 @@
 {
-  "version": "v1.4.1",
-  "versionCode": 8,
-  "zipUrl": "https://github.com/uuapi/sporteditor/releases/download/v1.4.1/app-release.apk",
+  "version": "v1.4.2",
+  "versionCode": 9,
+  "zipUrl": "https://github.com/uuapi/sporteditor/releases/download/v1.4.2/app-release.apk",
   "changelog": "https://raw.githubusercontent.com/uuapi/sporteditor/main/CHANGELOG.md"
 }

@@ -10,7 +10,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import com.uuapi.apkuikit.ConfirmDialog
 import com.uuapi.apkuikit.templates.AboutLink
 import com.uuapi.apkuikit.templates.AboutTemplate
@@ -20,46 +22,51 @@ import io.github.uuapi.sporteditor.ui.LocalToastHost
 import io.github.uuapi.sporteditor.ui.openExternalUrl
 
 /**
- * About page built on apkuikit's [AboutTemplate] (avatar, name, version, description, grouped
- * links and a licenses row). Reached from Appearance → 关于; the root scaffold provides the
- * back arrow and title.
+ * About page built on apkuikit's AboutTemplate (avatar, name, version, description, links and
+ * a licenses row). Reached from Appearance → 关于; the root scaffold provides the back arrow
+ * and title.
  */
 @Composable
 fun AboutScreen(contentPadding: PaddingValues) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val toast = LocalToastHost.current
     var showLicenses by remember { mutableStateOf(false) }
+    val projectUrl = "https://github.com/uuapi/sporteditor"
+    val sourceUrl = "https://github.com/YiuChoi/SportEditor"
 
-    val links = remember(context, toast) {
-        listOf(
-            AboutLink(
-                title = "项目主页",
-                summary = "github.com/uuapi/sporteditor",
-                icon = R.drawable.ic_open_in_new,
-                onClick = {
-                    if (!openExternalUrl(context, "https://github.com/uuapi/sporteditor")) {
-                        toast.error("没有可用的浏览器")
-                    }
-                },
-            ),
-            AboutLink(
-                title = "源码来源",
-                summary = "YiuChoi/SportEditor · 原作者 蔡小木（2016）",
-                icon = R.drawable.ic_nav_apps,
-                onClick = {
-                    if (!openExternalUrl(context, "https://github.com/YiuChoi/SportEditor")) {
-                        toast.error("没有可用的浏览器")
-                    }
-                },
-            ),
-        )
-    }
+    val links = listOf(
+        AboutLink(
+            title = stringResource(R.string.about_project_title),
+            summary = stringResource(R.string.about_project_summary),
+            icon = R.drawable.ic_open_in_new,
+            onClick = {
+                if (!openExternalUrl(context, projectUrl)) {
+                    toast.error(resources.getString(R.string.toast_no_browser))
+                }
+            },
+        ),
+        AboutLink(
+            title = stringResource(R.string.about_source_title),
+            summary = stringResource(R.string.about_source_summary),
+            icon = R.drawable.ic_nav_apps,
+            onClick = {
+                if (!openExternalUrl(context, sourceUrl)) {
+                    toast.error(resources.getString(R.string.toast_no_browser))
+                }
+            },
+        ),
+    )
 
     AboutTemplate(
-        appName = "运动修改器",
-        version = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · GPL-3.0",
+        appName = stringResource(R.string.app_name),
+        version = stringResource(
+            R.string.about_version,
+            BuildConfig.VERSION_NAME,
+            BuildConfig.VERSION_CODE,
+        ),
         modifier = Modifier.fillMaxSize(),
-        description = "修改目标应用中的运动步数。",
+        description = stringResource(R.string.about_description),
         icon = { iconModifier ->
             Image(
                 painter = painterResource(R.drawable.ic_launcher),
@@ -69,18 +76,17 @@ fun AboutScreen(contentPadding: PaddingValues) {
         },
         links = links,
         onLicenses = { showLicenses = true },
-        licensesLabel = "开源许可",
+        licensesLabel = stringResource(R.string.about_licenses_label),
         contentPadding = contentPadding,
     )
 
     if (showLicenses) {
         ConfirmDialog(
             visible = true,
-            title = "开源许可",
-            message = "运动修改器以 GPL-3.0 发布。\n" +
-                "界面组件来自 ApkUiKit 等项目，完整归属见仓库 NOTICE 文件。",
-            confirmLabel = "知道了",
-            dismissLabel = "关闭",
+            title = stringResource(R.string.about_licenses_title),
+            message = stringResource(R.string.about_licenses_message),
+            confirmLabel = stringResource(R.string.dialog_got_it),
+            dismissLabel = stringResource(R.string.dialog_close),
             onConfirm = { showLicenses = false },
             onDismiss = { showLicenses = false },
         )

@@ -1,5 +1,6 @@
 package io.github.uuapi.sporteditor.module
 
+import android.annotation.SuppressLint
 import android.content.Context
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
@@ -22,6 +23,7 @@ object TargetContext {
         ref.set(app)
     }
 
+    @SuppressLint("PrivateApi")
     fun current(): Context? {
         ref.get()?.let { return it }
         val fromThread = runCatching {

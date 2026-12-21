@@ -59,7 +59,7 @@ class SportEditorTileService : TileService() {
         val enabled = repo?.defaultConfig()?.enabled == true
         tile.label = getString(R.string.app_name)
         tile.state = if (enabled) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.subtitle = if (enabled) "默认启用中 · 点击关闭" else "默认已关闭 · 点击启用"
+        tile.subtitle = getString(if (enabled) R.string.tile_subtitle_on else R.string.tile_subtitle_off)
         tile.updateTile()
     }
 }

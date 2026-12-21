@@ -1,7 +1,7 @@
 name=运动修改器
 description=修改目标应用中的运动步数，默认关闭
-version=1.4.1
-versionCode=8
+version=1.4.2
+versionCode=9
 author=uuapi
 minApiVersion=102
 targetApiVersion=102

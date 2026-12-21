@@ -1,6 +1,7 @@
 package io.github.uuapi.sporteditor.ui
 
 import android.content.Context
+import androidx.core.content.edit
 import com.uuapi.apkuikit.theme.ApkUiStyle
 import com.uuapi.apkuikit.theme.AppearanceSettings
 import com.uuapi.apkuikit.theme.ColorMode
@@ -45,28 +46,28 @@ object AppearancePrefs {
     }
 
     fun save(context: Context, appearance: AppearanceSettings) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_STYLE, appearance.apkUiStyle.key)
-            .remove(LEGACY_KEY_STYLE)
-            .putString(KEY_COLOR_MODE, appearance.colorMode.key)
-            .putInt(KEY_COLOR, appearance.keyColor)
-            .putString(KEY_PALETTE, appearance.paletteStyle.key)
-            .putString(KEY_SPEC, appearance.colorSpec.key)
-            .putString(KEY_CONTRAST, appearance.contrast.key)
-            .apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString(KEY_STYLE, appearance.apkUiStyle.key)
+            remove(LEGACY_KEY_STYLE)
+            putString(KEY_COLOR_MODE, appearance.colorMode.key)
+            putInt(KEY_COLOR, appearance.keyColor)
+            putString(KEY_PALETTE, appearance.paletteStyle.key)
+            putString(KEY_SPEC, appearance.colorSpec.key)
+            putString(KEY_CONTRAST, appearance.contrast.key)
+        }
     }
 
     fun loadFrosted(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_FROSTED, false)
 
     fun saveFrosted(context: Context, frosted: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_FROSTED, frosted).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY_FROSTED, frosted) }
     }
 
     fun loadGuideSeen(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_GUIDE_SEEN, false)
 
     fun markGuideSeen(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_GUIDE_SEEN, true).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY_GUIDE_SEEN, true) }
     }
 }

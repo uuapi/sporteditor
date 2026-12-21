@@ -34,8 +34,9 @@ io.github.uuapi.sporteditor
     ├── SettingsRepository            本地 SharedPreferences 为权威数据源，镜像到 remote prefs
     ├── AppearancePrefs               外观设置持久化（apkuikit 四皮肤；旧 uiStyle 键自动迁移）
     ├── Toast                         LocalToastHost，全屏共用 ToastHost 状态
-    ├── components/Controls.kt        StepperRow、StatTile
-    └── screens/                      OverviewScreen · AppsScreen · AppearanceScreen
+    ├── components/Controls.kt        StepperRow、SliderRow、StatTile
+    ├── components/StepConfigEditor.kt 默认 / 单应用共用步数参数表单
+    └── screens/                      OverviewScreen · OverviewController · OverviewHealth · AppsScreen · AppearanceScreen · AboutScreen
 ```
 
 ## 2. 进程与生命周期
@@ -123,7 +124,10 @@ io.github.uuapi.sporteditor
 | `core/StepEngine.kt` | 移除无调用方的 `applyAccel`（加速度计合成改由 `ImuSynth` 在 `simulate != off` 时完成） |
 | `hook/SensorHooks.kt` | REPLACE 仅在 `active` 时抑制；活动期 REPLACE+simulate 同时抑制真实 IMU；REWRITE+simulate 替换 IMU/气压样本 |
 | `core/StepConfig.kt` / `ConfigCodec.kt` | `enabled` 默认 `false` |
-| `app/src/test/.../RhythmAndHealthTest.kt` | 节律、气压、Health 分片与默认值测试（总数 39） |
+| `app/src/test/.../RhythmAndHealthTest.kt` | 节律、气压、Health 分片与默认值测试 |
+| `app/src/test/.../ConfigJsonAndCodecTest.kt` | JSON 文档往返 / 容错、旧字段默认与归一化、SharedPreferences 编解码（v1.4.2） |
+| `app/src/test/.../SettingsRepositoryTest.kt` | 默认与覆盖、activeCount、导入导出与清空旧覆盖、非法文档拒绝 |
+| `app/src/test/.../DiagnosticsParseTest.kt` | 状态文件解析（lastReported / day、多类型与异常行） |
 
 ## 8. v1.3.0 新增组件
 
@@ -153,10 +157,14 @@ io.github.uuapi.sporteditor
 | `ui/Toast.kt` | `LocalToastHost`（`staticCompositionLocalOf<ToastHostState>`） |
 | `ui/UrlOpener.kt` | 共享的外链打开函数 `openExternalUrl` |
 | `ui/AppearancePrefs.kt` | 四皮肤外观持久化（`apkUiStyle` 新键 + 旧 `uiStyle` 兼容） |
-| `ui/SettingsRepository.kt` | 配置仓库；概览下拉刷新调用 `pushAll()`，导入确认调用 `importConfigJson()` |
+| `ui/SettingsRepository.kt` | 配置仓库；服务连接后在 IO 线程回放本地配置，覆盖修改同步更新 `pref_sync_time`；概览下拉刷新调用 `pushAll()`，导入确认调用 `importConfigJson()` |
 | `ui/components/Controls.kt` | `StepperRow` → `StyleStepper`；`SliderRow` → `StyleSlider`；`StatTile` → `styleSurface` + `AnimatedNumber` |
-| `ui/screens/OverviewScreen.kt` | `ApkUiPullRefresh`；Hero（`ClickSparkBox` + `SpotlightCard` + `AuroraBackground` + `ApkUiAvatar` + `GradientText` + `ShimmerText`）；`SettingsCategoryGrid`；四列 / 2×2 指标；默认策略与数值（步进器 + 滑杆）；工具面板（`ActionBottomSheet` + `ConfirmDialog`）；诊断（`ApkUiState` + `AsyncContent` + `SkeletonList` + `ApkUiNotice`）；统计（`SegmentedTabs` + `DotGridBackground` + `WaveChart` + `Pill`） |
-| `ui/screens/AppsScreen.kt` | `StyleSearchField` + `StyleFilterChipRow` + `ListDetailTemplate` / `ListDetailEntry` 自适应双栏；`AppDetail` 参数编辑（`StyleStepper` / `StyleSlider` / `ClickSparkBox` / `ConfirmDialog`） |
+| `ui/screens/OverviewScreen.kt` | `ApkUiPullRefresh`；Hero（`ClickSparkBox` + `SpotlightCard` + `AuroraBackground` + `ApkUiAvatar` + `GradientText` + `ShimmerText`）；`SettingsCategoryGrid`；四列 / 2×2 指标；默认策略（`StepConfigEditor`）；工具入口；应用概况统计（`SegmentedTabs` + `DotGridBackground` + `WaveChart` + `Pill`）；v1.4.2 起只负责布局 |
+| `ui/screens/OverviewController.kt` | 概览动作状态：下拉刷新、工具面板（`ActionBottomSheet` + `ConfirmDialog`）、配置导出 / 导入、系统设置备份、日志与诊断（`ApkUiState` + `AsyncContent` + `SkeletonList` + `ApkUiNotice`） |
+| `ui/screens/OverviewHealth.kt` | `rememberHealthSync`：Health Connect 权限请求与写入反馈 |
+| `ui/components/StepConfigEditor.kt` | `GroupCardScope.StepConfigEditor`：步数模式 / 接管 / 模拟 / 基数 / 上限 / 预算 / 抖动 / 步频 / 跨天 / 截止时间共用行，滑杆松手提交 |
+| `ui/screens/AppsScreen.kt` | `StyleSearchField` + `StyleFilterChipRow` + `ListDetailTemplate` / `ListDetailEntry` 自适应双栏；`AppDetail` 参数编辑复用 `StepConfigEditor` + `ClickSparkBox` / `ConfirmDialog` |
 | `ui/screens/AppearanceScreen.kt` | `MovingBorderBox` 当前外观预览、四皮肤与配色下拉、`KeyColorSwatch`、关于入口 |
 | `ui/screens/AboutScreen.kt` | `AboutTemplate` + `AboutLink` + 开源许可 `ConfirmDialog` |
+| `res/values/strings.xml` | 全部用户可见文案（导航、引导、参数说明、工具、弹窗、通知、外观与关于）集中管理，代码中不再硬编码中文文案 |
 | `app/build.gradle` | 唯一 UI 依赖 `com.github.uuapi:apkuikit:0.11.0`（依赖树见 `docs/design-system.md` §1） |

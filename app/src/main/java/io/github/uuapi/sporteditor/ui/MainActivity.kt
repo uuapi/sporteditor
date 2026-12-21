@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.uuapi.apkuikit.ApkUiScaffold
@@ -102,25 +103,6 @@ private val AppearanceSaver = listSaver<AppearanceSettings, Any>(
     },
 )
 
-private val guideSteps = listOf(
-    GuideStep(
-        icon = R.drawable.ic_nav_status,
-        title = "欢迎使用运动修改器",
-        lines = listOf(
-            "修改目标应用中的运动步数，默认关闭。",
-            "请先在 LSPosed 中启用模块并勾选作用域。",
-        ),
-    ),
-    GuideStep(
-        icon = R.drawable.ic_nav_apps,
-        title = "配置步数",
-        lines = listOf(
-            "在应用页开启目标应用，设置步数模式、每日预算与活动节律。",
-            "概览页可调整默认参数，并同步到 Health Connect 或导入导出配置。",
-        ),
-    ),
-)
-
 class MainActivity : ComponentActivity() {
 
     private val serviceState = mutableStateOf<XposedService?>(null)
@@ -168,6 +150,25 @@ private fun SportEditorRoot(repo: SettingsRepository, serviceConnected: Boolean)
         AppearancePrefs.saveFrosted(context, frosted)
     }
 
+    val guideSteps = listOf(
+        GuideStep(
+            icon = R.drawable.ic_nav_status,
+            title = stringResource(R.string.guide_welcome_title),
+            lines = listOf(
+                stringResource(R.string.guide_welcome_line1),
+                stringResource(R.string.guide_welcome_line2),
+            ),
+        ),
+        GuideStep(
+            icon = R.drawable.ic_nav_apps,
+            title = stringResource(R.string.guide_config_title),
+            lines = listOf(
+                stringResource(R.string.guide_config_line1),
+                stringResource(R.string.guide_config_line2),
+            ),
+        ),
+    )
+
     ApkUiKitTheme(appearance = appearance) {
         val dark = LocalAppDark.current
         val view = LocalView.current
@@ -197,8 +198,6 @@ private fun SportEditorRoot(repo: SettingsRepository, serviceConnected: Boolean)
         val activeCount = remember(revision, serviceConnected) { repo.activeCount() }
         val selectedApp = selectedPackage?.let { TargetCatalog.find(it) }
 
-        // System back: leave the About page, or deselect the app on wide two-pane layouts
-        // (ListDetailTemplate registers its own handler for compact layouts).
         BackHandler(enabled = (tab == 2 && showAbout) || (tab == 1 && selectedPackage != null)) {
             when {
                 tab == 2 && showAbout -> showAbout = false
@@ -211,8 +210,8 @@ private fun SportEditorRoot(repo: SettingsRepository, serviceConnected: Boolean)
         val onBack: (() -> Unit)?
         when {
             tab == 0 -> {
-                title = "运动修改器"
-                subtitle = "步数修改模块"
+                title = stringResource(R.string.title_overview)
+                subtitle = stringResource(R.string.subtitle_overview)
                 onBack = null
             }
             tab == 1 -> {
@@ -222,30 +221,28 @@ private fun SportEditorRoot(repo: SettingsRepository, serviceConnected: Boolean)
                     subtitle = app.packageName
                     onBack = { selectedPackage = null }
                 } else {
-                    title = "目标应用"
-                    subtitle = "共 ${TargetCatalog.all.size} 个应用"
+                    title = stringResource(R.string.title_apps)
+                    subtitle = stringResource(R.string.subtitle_apps, TargetCatalog.all.size)
                     onBack = null
                 }
             }
             showAbout -> {
-                title = "关于"
-                subtitle = "版本与开源许可"
+                title = stringResource(R.string.title_about)
+                subtitle = stringResource(R.string.subtitle_about)
                 onBack = { showAbout = false }
             }
             else -> {
-                title = "外观"
-                subtitle = "界面与配色"
+                title = stringResource(R.string.title_appearance)
+                subtitle = stringResource(R.string.subtitle_appearance)
                 onBack = null
             }
         }
 
-        val items = remember(activeCount) {
-            listOf(
-                FloatingNavItem(R.drawable.ic_nav_status, "概览", R.drawable.ic_nav_status_filled),
-                FloatingNavItem(R.drawable.ic_nav_apps, "应用", badge = activeCount),
-                FloatingNavItem(R.drawable.ic_palette, "外观"),
-            )
-        }
+        val items = listOf(
+            FloatingNavItem(R.drawable.ic_nav_status, stringResource(R.string.nav_overview), R.drawable.ic_nav_status_filled),
+            FloatingNavItem(R.drawable.ic_nav_apps, stringResource(R.string.nav_apps), badge = activeCount),
+            FloatingNavItem(R.drawable.ic_palette, stringResource(R.string.nav_appearance)),
+        )
 
         CompositionLocalProvider(
             LocalToastHost provides toast,
@@ -258,7 +255,7 @@ private fun SportEditorRoot(repo: SettingsRepository, serviceConnected: Boolean)
                     navigationIcon = if (onBack != null) {
                         {
                             IconButton(onClick = onBack) {
-                                StyleIcon(R.drawable.ic_arrow_back, "返回")
+                                StyleIcon(R.drawable.ic_arrow_back, stringResource(R.string.content_desc_back))
                             }
                         }
                     } else {
@@ -266,18 +263,25 @@ private fun SportEditorRoot(repo: SettingsRepository, serviceConnected: Boolean)
                     },
                     actions = {
                         if (tab == 0) {
-                            // Quick toggle for the default enable switch (same as the overview row).
+                            val enableDesc = stringResource(
+                                if (defaultConfig.enabled) R.string.content_desc_disable_default
+                                else R.string.content_desc_enable_default,
+                            )
                             IconButton(
                                 onClick = {
                                     val next = !defaultConfig.enabled
                                     repo.saveDefault(defaultConfig.copy(enabled = next))
                                     revision++
-                                    if (next) toast.success("默认启用已开启") else toast.info("默认启用已关闭")
+                                    if (next) {
+                                        toast.success(context.getString(R.string.toast_default_enabled_on))
+                                    } else {
+                                        toast.info(context.getString(R.string.toast_default_enabled_off))
+                                    }
                                 },
                             ) {
                                 StyleIcon(
                                     icon = if (defaultConfig.enabled) R.drawable.ic_nav_status_filled else R.drawable.ic_nav_status,
-                                    contentDescription = if (defaultConfig.enabled) "关闭默认启用" else "开启默认启用",
+                                    contentDescription = enableDesc,
                                     tint = if (defaultConfig.enabled) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
@@ -360,7 +364,6 @@ private fun SportEditorRoot(repo: SettingsRepository, serviceConnected: Boolean)
                     }
                 }
 
-                // Skin-aware in-app toast above the floating tab bar and system navigation bar.
                 ToastHost(
                     state = toast,
                     modifier = Modifier

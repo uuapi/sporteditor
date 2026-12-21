@@ -36,7 +36,7 @@ object Diagnostics {
         return exec("logcat -d -t 400 -s SportEditor 2>/dev/null | tail -n $lines")?.trim().orEmpty()
     }
 
-    private fun parseStates(output: String): List<TargetState> {
+    internal fun parseStates(output: String): List<TargetState> {
         val result = LinkedHashMap<String, MutableState>()
         var current: MutableState? = null
         for (rawLine in output.lineSequence()) {

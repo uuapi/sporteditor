@@ -2,6 +2,7 @@ package io.github.uuapi.sporteditor.health
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
@@ -88,9 +89,7 @@ class HealthConnectWriter private constructor() {
                         )
                     }
                     val response = client.insertRecords(records)
-                    prefs.edit()
-                        .putString(KEY_RECORD_IDS, response.recordIdsList.joinToString(","))
-                        .apply()
+                    prefs.edit { putString(KEY_RECORD_IDS, response.recordIdsList.joinToString(",")) }
                     val readBack = readTodayTotal(context)
                     Log.i(
                         TAG,
@@ -151,7 +150,7 @@ class HealthConnectWriter private constructor() {
                 clientRecordIdsList = clientIds,
             )
         }
-        prefs.edit().remove(KEY_RECORD_IDS).apply()
+        prefs.edit { remove(KEY_RECORD_IDS) }
     }
 
     private fun clientId(day: LocalDate, index: Int): String = "sporteditor-${day.toEpochDay()}-$index"

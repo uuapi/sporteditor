@@ -2,6 +2,19 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v1.4.2] — 文案资源化与结构、构建优化
+
+版本 1.4.1(8) → 1.4.2(9)。集中管理全部界面文案，消除重复表单与主线程同步，补测试并清零 lint。
+
+### 变更
+- **文案集中**：新增 180+ 条字符串资源（`strings.xml`），导航、引导、参数说明、工具、弹窗、通知、外观、关于与快捷磁贴全部改用 `stringResource` / `LocalResources`；删除代码内硬编码中文与未使用枚举标签。
+- **去除技术术语**：工具面板改为「复制配置 / 导入配置 / 同步到 Health Connect / 复制模块日志 / 备份到系统设置 / 读取目标状态」，root 操作仅在描述中标注；概览底注、诊断标题与提示改为面向功能的表达。
+- **公共表单**：新增 `GroupCardScope.StepConfigEditor`，概览默认参数与应用详情共用同一套步数模式、接管、模拟、基数额度、抖动、步频、跨天与截止时间行，滑杆松手提交。
+- **概览页拆分**：`OverviewScreen` 由 718 行降至约 400 行，仅保留布局；刷新 / 工具 / 导入导出 / 备份 / 诊断移入 `OverviewController`，Health Connect 权限与写入移入 `rememberHealthSync`。
+- **仓库同步**：`SettingsRepository.attachService` 改为后台线程回放配置，避免主线程推送 31 个目标远程偏好；`clearOverride` 同步写入 `pref_sync_time`；新增可注入 `SharedPreferences` 的测试构造器。
+- **构建与质量**：开启 `shrinkResources`（Release 约 6.14 MB → 5.69 MB）；SharedPreferences / Uri 改用 core-ktx 扩展，反射告警精确抑制，Android lint 0 error / 0 warning。
+- **测试**：新增 `ConfigJsonAndCodecTest`、`SettingsRepositoryTest`、`DiagnosticsParseTest` 与内存 `FakeSharedPreferences`，JVM 单测由 40 项增至 54 项。
+
 ## [v1.4.1] — 精简界面文案
 
 版本 1.4.0(7) → 1.4.1(8)。移除与软件功能无关的说明性文案，统一为简短的电源式描述。

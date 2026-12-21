@@ -1,5 +1,6 @@
 package io.github.uuapi.sporteditor.hook
 
+import android.annotation.SuppressLint
 import android.hardware.Sensor
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
@@ -89,6 +90,7 @@ internal object VirtualSensorProvider {
     private fun mockSensor(classLoader: ClassLoader, type: Int): Sensor? =
         cache.getOrPut(type) { runCatching { create(classLoader, type) }.getOrNull() }
 
+    @SuppressLint("DiscouragedPrivateApi")
     private fun create(classLoader: ClassLoader, type: Int): Sensor? {
         val sensorClass = runCatching { classLoader.loadClass("android.hardware.Sensor") }.getOrNull() ?: return null
         val sensor: Sensor = runCatching {

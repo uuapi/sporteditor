@@ -1,5 +1,6 @@
 package io.github.uuapi.sporteditor.hook
 
+import android.annotation.SuppressLint
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -43,6 +44,7 @@ internal class SensorRegistry(private val packageName: String) {
         return resolved
     }
 
+    @SuppressLint("PrivateApi")
     fun install(module: XposedModule, classLoader: ClassLoader, delivery: StepDelivery) {
         val managerClass = runCatching {
             Class.forName("android.hardware.SystemSensorManager", false, classLoader)

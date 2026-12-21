@@ -2,6 +2,7 @@ package io.github.uuapi.sporteditor.hook
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import io.github.uuapi.sporteditor.core.StepEngine
 import io.github.uuapi.sporteditor.module.TargetContext
 
@@ -43,19 +44,19 @@ class DailyStateStore(private val packageName: String) {
         val p = prefs() ?: return
         runCatching {
             val key = prefix(type)
-            p.edit()
-                .putInt(key + "schema", SCHEMA)
-                .putBoolean(key + "valid", state.initialized)
-                .putLong(key + "day", state.epochDay)
-                .putFloat(key + "baseline", state.baselineRaw)
-                .putFloat(key + "lastRaw", state.lastRaw)
-                .putFloat(key + "dayStart", state.dayStartReported)
-                .putFloat(key + "lastReported", state.lastReported)
-                .putInt(key + "budget", state.dailyBudget)
-                .putInt(key + "autoCount", state.autoCount)
-                .putLong(key + "elapsed", state.elapsedRealtime)
-                .putFloat(key + "rawOffset", state.rawDeltaOffset)
-                .apply()
+            p.edit {
+                putInt(key + "schema", SCHEMA)
+                putBoolean(key + "valid", state.initialized)
+                putLong(key + "day", state.epochDay)
+                putFloat(key + "baseline", state.baselineRaw)
+                putFloat(key + "lastRaw", state.lastRaw)
+                putFloat(key + "dayStart", state.dayStartReported)
+                putFloat(key + "lastReported", state.lastReported)
+                putInt(key + "budget", state.dailyBudget)
+                putInt(key + "autoCount", state.autoCount)
+                putLong(key + "elapsed", state.elapsedRealtime)
+                putFloat(key + "rawOffset", state.rawDeltaOffset)
+            }
         }
     }
 

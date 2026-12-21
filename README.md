@@ -55,8 +55,9 @@
 | 微信计步文件 / 支付宝 SDK | 保留原策略：`MicroMsg/*stepcounter.cfg` 序列化回写；`SyncRequestBuilder.dailyCount(int)` 与 `PedometerAgent.readDailyStep()` |
 | 四皮肤设置界面（v1.4.0） | 基于 apkuikit 0.11.0 重构：COUI / MIUIX / Mochi / Material 一键切换，配色模式、15 个主色种子、9 种调色板、3 档对比度、磨砂玻璃底栏；旧 `uiStyle` 偏好自动迁移，切换皮肤保留当前页签与滚动位置 |
 | apkuikit 素材重构（v1.4.0） | **外壳** `ApkUiScaffold`（统一标题 / 返回 / 动作 / 底栏 / 900dp 限宽）；**应用页** `ListDetailTemplate` 自适应双栏 + `StyleSearchField` + `StyleFilterChipRow`；**概览** `ApkUiPullRefresh`、`ClickSparkBox` + `SpotlightCard` + `AuroraBackground` + `GradientText` + `ShimmerText`、`SettingsCategoryGrid`、`AnimatedNumber` 指标、`ActionBottomSheet` 工具面板、`ConfirmDialog`、`ApkUiState` / `AsyncContent` / `SkeletonList` 诊断、`ApkUiNotice`、`SegmentedTabs` + `DotGridBackground` + `WaveChart`；**输入** `StyleStepper`（步进）+ `StyleSlider`（滑杆）；**外观** `MovingBorderBox` 预览卡 + `ApkUiAvatar` + `Pill`；**关于** `AboutTemplate`；**动效** `ClickSparkBox`、`SpotlightCard`、`AuroraBackground`、`MovingBorderBox`、`DotGridBackground`、`GradientText`、`ShimmerText`、`AnimatedNumber`；**反馈** `ToastHost` 替代系统 Toast |
+| 文案与结构优化（v1.4.2） | 全部界面文案迁入 `strings.xml`；工具面板改为功能化表述并区分「需 root」项；共用 `StepConfigEditor` 消除概览 / 应用详情重复表单；概览页动作拆分到 `OverviewController` / `rememberHealthSync`；`SettingsRepository` 服务连接后后台推送、`clearOverride` 更新同步戳；开启 `shrinkResources`，lint 清零，补配置 / 诊断 / 仓库单测 |
 | 安全默认 | 所有应用默认关闭（`enabled = false`），在 LSPosed 作用域之外还需显式开启默认开关或单应用开关才会改写；旧版已写入 `default.on=true` 的用户配置不受影响 |
-| 完整工程化 | Gradle 9.7.1 构建、40 项 JVM 单测、lint 0 error、R8 release 构建、GitHub Actions CI 与 release 流程；OPPO Pad 3（Android 16 / LSPosed 2.2.2）真机端到端验证通过（见 [docs/device-verification.md](docs/device-verification.md)） |
+| 完整工程化 | Gradle 9.7.1 构建、54 项 JVM 单测、lint 0 error / 0 warning、R8 压缩与资源裁剪、GitHub Actions CI 与 release 流程、GitHub Actions CI 与 release 流程；OPPO Pad 3（Android 16 / LSPosed 2.2.2）真机端到端验证通过（见 [docs/device-verification.md](docs/device-verification.md)） |
 
 ## 界面与设计体系
 
@@ -115,7 +116,7 @@ flowchart LR
 
 ### 步数算法（T3 每日预算）
 
-`StepEngine.transformDaily`（纯 Kotlin，无 Android 依赖；连同节律 / 分片 / 压力测试共 39 项 JVM 单测覆盖）：
+`StepEngine.transformDaily`（纯 Kotlin，无 Android 依赖；连同配置编解码、仓库、诊断解析及各模块测试共 54 项 JVM 单测覆盖）：
 
 - **四种模式**：
   - `MULTIPLY`：`dayStart + 原始增量 × m`
@@ -173,7 +174,7 @@ flowchart LR
 # 本地配置 SDK 路径（不要提交）
 echo "sdk.dir=/path/to/android-sdk" > local.properties
 
-./gradlew :app:testDebugUnitTest   # 40 项 JVM 单测
+./gradlew :app:testDebugUnitTest   # 54 项 JVM 单测
 ./gradlew :app:lintDebug           # Android lint
 ./gradlew :app:assembleDebug       # Debug APK
 ./gradlew :app:assembleRelease     # R8 压缩后的 Release APK（约 5 MB）
@@ -190,7 +191,7 @@ Release 签名（可选）：通过环境变量或 `local.properties` 提供，�
 
 未配置时 Release 包回退为 debug 签名并打印警告，仅用于本地验证。
 
-版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `8 / 1.4.1`（与 `module.prop` 一致）。
+版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `9 / 1.4.2`（与 `module.prop` 一致）。
 
 ### 远程偏好键
 
@@ -265,7 +266,7 @@ sporteditor/
 - 诊断功能（读取目标状态、抓取日志）与配置发布到 `Settings.Secure` 依赖 root（`su`）；无 root 时提示失败，不影响远程偏好主通道。
 - 快捷设置磁贴切换的是「默认启用」开关，已单独配置的应用覆盖不受影响；磁贴服务需要系统支持 QS_TILE（Android 7+ 均支持）。
 - `SelfHiding` 仅过滤 Java 层包列表与 `Throwable.getStackTrace`，不处理 native 检测、`Thread.getAllStackTraces()`、`/proc` 扫描、设备指纹以及直接 `getPackageInfo` 查询；属于降低风险的轻量措施。
-- 已在 OPPO Pad 3（Android 16 / API 36，LSPosed 2.2.2 / API 102）用测试目标 `com.my.mypedometer` 完成核心链路真机验证（注入、透传、REWRITE、REPLACE + 活动节律 + 每日预算 + 50Hz IMU / 气压、虚拟传感器注册、关闭恢复、自隐藏列表过滤）；v1.4.0 界面重构另在 OPD2415 上完成四皮肤切换、双栏列表详情、工具面板、诊断骨架/通知、确认弹窗、Toast、关于页与滑杆/步进器冒烟验证；详见 [docs/device-verification.md](docs/device-verification.md)。Health Connect 写入、依赖 root 的 `Settings.Secure` 发布 / 诊断、快捷磁贴点击、配置剪贴板导入导出与专属 Hook 尚未真机覆盖。
+- 已在 OPPO Pad 3（Android 16 / API 36，LSPosed 2.2.2 / API 102）用测试目标 `com.my.mypedometer` 完成核心链路真机验证（注入、透传、REWRITE、REPLACE + 活动节律 + 每日预算 + 50Hz IMU / 气压、虚拟传感器注册、关闭恢复、自隐藏列表过滤）；v1.4.0 界面重构与 v1.4.2 文案/结构优化另在 OPD2415 上完成四皮肤切换、双栏列表详情、工具面板、诊断骨架/通知、确认弹窗、Toast、关于页、许可弹窗与滑杆/步进器冒烟验证；详见 [docs/device-verification.md](docs/device-verification.md)。Health Connect 写入、依赖 root 的 `Settings.Secure` 发布 / 诊断、快捷磁贴点击、配置剪贴板导入导出与专属 Hook 尚未真机覆盖。
 
 ## 许可与致谢
 

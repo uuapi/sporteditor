@@ -1,5 +1,6 @@
 package io.github.uuapi.sporteditor.hook
 
+import android.annotation.SuppressLint
 import android.hardware.Sensor
 import android.os.SystemClock
 import io.github.libxposed.api.XposedInterface
@@ -62,6 +63,7 @@ object SensorHooks {
         VirtualSensorProvider.install(module, classLoader, configProvider)
     }
 
+    @SuppressLint("PrivateApi")
     private fun installDispatch(
         module: XposedModule,
         classLoader: ClassLoader,

@@ -1,5 +1,6 @@
 package io.github.uuapi.sporteditor.hook
 
+import android.annotation.SuppressLint
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.ResolveInfo
@@ -57,6 +58,7 @@ internal object SelfHiding {
             .onFailure { ModuleLog.w(SCOPE, "stack trace filter install failed", it) }
     }
 
+    @SuppressLint("PrivateApi")
     private fun installPackageFilters(module: XposedModule, classLoader: ClassLoader) {
         val pmClass = runCatching {
             Class.forName("android.app.ApplicationPackageManager", false, classLoader)

@@ -12,13 +12,13 @@ def versionCodeCandidate = System.getenv("SPORTEDITOR_VERSION_CODE")
         ?: findProperty("sporteditor.versionCode")?.toString()
 def resolvedVersionCode = (versionCodeCandidate != null && versionCodeCandidate.trim())
         ? versionCodeCandidate.trim().toInteger()
-        : 8
+        : 9
 
 def versionNameCandidate = System.getenv("SPORTEDITOR_VERSION_NAME")
         ?: findProperty("sporteditor.versionName")?.toString()
 def resolvedVersionName = (versionNameCandidate != null && versionNameCandidate.trim())
         ? versionNameCandidate.trim()
-        : "1.4.1"
+        : "1.4.2"
 
 // ---------------------------------------------------------------------------
 // Signing
@@ -97,7 +97,7 @@ android {
     buildTypes {
         release {
             minifyEnabled = true
-            shrinkResources = false
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
@@ -151,4 +151,5 @@ dependencies {
     implementation 'io.github.libxposed:service:101.0.0'
 
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
 }

@@ -2,12 +2,17 @@ package io.github.uuapi.sporteditor.ui
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import io.github.libxposed.service.XposedService
 import io.github.uuapi.sporteditor.core.ConfigCodec
 import io.github.uuapi.sporteditor.core.ConfigJson
 import io.github.uuapi.sporteditor.core.ConfigKeys
 import io.github.uuapi.sporteditor.core.StepConfig
 import io.github.uuapi.sporteditor.target.TargetCatalog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Single source of truth for step-editing settings.
@@ -15,12 +20,19 @@ import io.github.uuapi.sporteditor.target.TargetCatalog
  * The app's private [SharedPreferences] is authoritative so the UI survives process death and
  * reboots; every write is mirrored into libxposed remote preferences (group "sporteditor")
  * when the LSPosed service is bound. When the service connects, [pushAll] replays the whole
- * local state into the daemon, which covers the case where remote preferences were reset.
+ * local state into the daemon on a background thread, which covers the case where remote
+ * preferences were reset without blocking the main thread during service binding.
  */
-class SettingsRepository(context: Context) {
-    private val local: SharedPreferences =
-        context.applicationContext.getSharedPreferences(LOCAL_PREFS, Context.MODE_PRIVATE)
+class SettingsRepository internal constructor(
+    private val local: SharedPreferences,
+) {
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(LOCAL_PREFS, Context.MODE_PRIVATE),
+    )
 
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
     private var remote: SharedPreferences? = null
 
     @Volatile
@@ -36,7 +48,34 @@ class SettingsRepository(context: Context) {
         val prefs = runCatching { service.getRemotePreferences(ConfigKeys.GROUP) }.getOrNull()
         remote = prefs
         serviceBound = prefs != null
-        if (prefs != null) pushAll()
+        if (prefs != null) {
+            val snapshot = localSnapshot()
+            ioScope.launch { runCatching { pushSnapshot(prefs, snapshot) } }
+        }
+    }
+
+    private class LocalSnapshot(
+        val default: StepConfig,
+        val overrides: Map<String, StepConfig>,
+    )
+
+    private fun localSnapshot(): LocalSnapshot {
+        val default = defaultConfig()
+        val overrides = LinkedHashMap<String, StepConfig>()
+        for (target in TargetCatalog.all) {
+            if (hasOverride(target.packageName)) overrides[target.packageName] = configFor(target.packageName)
+        }
+        return LocalSnapshot(default, overrides)
+    }
+
+    private fun pushSnapshot(prefs: SharedPreferences, snapshot: LocalSnapshot) {
+        prefs.edit {
+            ConfigCodec.write(this, ConfigKeys.DEFAULT_PREFIX, snapshot.default)
+            for ((pkg, cfg) in snapshot.overrides) {
+                ConfigCodec.write(this, ConfigKeys.prefixFor(pkg), cfg)
+            }
+            putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis())
+        }
     }
 
     // ---------- defaults ----------
@@ -45,7 +84,7 @@ class SettingsRepository(context: Context) {
 
     fun saveDefault(config: StepConfig) {
         val safe = config.normalized()
-        ConfigCodec.write(local.edit(), ConfigKeys.DEFAULT_PREFIX, safe).apply()
+        local.edit { ConfigCodec.write(this, ConfigKeys.DEFAULT_PREFIX, safe) }
         writeRemote(ConfigKeys.DEFAULT_PREFIX, safe)
     }
 
@@ -62,15 +101,19 @@ class SettingsRepository(context: Context) {
     fun saveConfigFor(packageName: String, config: StepConfig) {
         val prefix = ConfigKeys.prefixFor(packageName)
         val safe = config.normalized()
-        ConfigCodec.write(local.edit(), prefix, safe).apply()
+        local.edit { ConfigCodec.write(this, prefix, safe) }
         writeRemote(prefix, safe)
     }
 
     fun clearOverride(packageName: String) {
         val prefix = ConfigKeys.prefixFor(packageName)
-        ConfigCodec.remove(local.edit(), prefix).apply()
+        local.edit { ConfigCodec.remove(this, prefix) }
+        val prefs = remote ?: return
         runCatching {
-            remote?.edit()?.let { editor -> ConfigCodec.remove(editor, prefix).apply() }
+            prefs.edit {
+                ConfigCodec.remove(this, prefix)
+                putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis())
+            }
         }
     }
 
@@ -114,13 +157,14 @@ class SettingsRepository(context: Context) {
             for ((pkg, cfg) in apps) ConfigCodec.write(editor, ConfigKeys.prefixFor(pkg), cfg)
         }
 
-        local.edit().also { writeAll(it) }.apply()
+        local.edit { writeAll(this) }
         val remotePrefs = remote
         if (remotePrefs != null) {
             runCatching {
-                val editor = remotePrefs.edit()
-                writeAll(editor)
-                editor.putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis()).apply()
+                remotePrefs.edit {
+                    writeAll(this)
+                    putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis())
+                }
             }
         }
         return true
@@ -129,23 +173,16 @@ class SettingsRepository(context: Context) {
     /** Replays every local setting into remote preferences when the service (re)connects. */
     fun pushAll() {
         val prefs = remote ?: return
-        runCatching {
-            val editor = prefs.edit()
-            ConfigCodec.write(editor, ConfigKeys.DEFAULT_PREFIX, defaultConfig())
-            for (target in TargetCatalog.all) {
-                if (hasOverride(target.packageName)) {
-                    ConfigCodec.write(editor, ConfigKeys.prefixFor(target.packageName), configFor(target.packageName))
-                }
-            }
-            editor.putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis()).apply()
-        }
+        runCatching { pushSnapshot(prefs, localSnapshot()) }
     }
 
     private fun writeRemote(prefix: String, config: StepConfig) {
         val prefs = remote ?: return
         runCatching {
-            val editor = ConfigCodec.write(prefs.edit(), prefix, config)
-            editor.putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis()).apply()
+            prefs.edit {
+                ConfigCodec.write(this, prefix, config)
+                putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis())
+            }
         }
     }
 

@@ -1,32 +1,26 @@
 package io.github.uuapi.sporteditor.target
 
+import androidx.annotation.StringRes
+import io.github.uuapi.sporteditor.R
+
 /** Which hook chain a target package needs. */
-enum class HookStrategy(val label: String, val description: String) {
-    SENSOR(
-        "传感器 Hook",
-        "拦截 dispatchSensorEvent：改写计步值 / IMU 样本，或按活动节律与每日预算合成事件直投监听器",
-    ),
-    SENSOR_LISTENER(
-        "传感器 Hook + 监听替换",
-        "在传感器 Hook 之外由 SensorRegistry 记录监听器注册并精确注销，接管步数回调",
-    ),
-    WECHAT(
-        "微信计步文件",
-        "传感器 Hook + 改写 /data/data/com.tencent.mm/MicroMsg/ 下的 stepcounter 配置文件",
-    ),
-    ALIPAY(
-        "支付宝计步 SDK",
-        "Hook SyncRequestBuilder.dailyCount 与 PedometerAgent.readDailyStep，直接抬升上报步数",
-    ),
+enum class HookStrategy(
+    @StringRes val labelRes: Int,
+    @StringRes val descriptionRes: Int,
+) {
+    SENSOR(R.string.strategy_sensor_label, R.string.strategy_sensor_desc),
+    SENSOR_LISTENER(R.string.strategy_listener_label, R.string.strategy_listener_desc),
+    WECHAT(R.string.strategy_wechat_label, R.string.strategy_wechat_desc),
+    ALIPAY(R.string.strategy_alipay_label, R.string.strategy_alipay_desc),
 }
 
 /** Optional app-specific hook chain installed in addition to the generic sensor hooks (T4). */
-enum class TargetSpecial(val label: String) {
-    NONE("无"),
-    YUEDONG("悦动圈业务漏斗"),
-    WECHAT_GETTER("微信步数 getter"),
-    HUAWEI_MODEL("华为模型层 getter"),
-    OPPO_ENGINE("OPPO 数据引擎"),
+enum class TargetSpecial {
+    NONE,
+    YUEDONG,
+    WECHAT_GETTER,
+    HUAWEI_MODEL,
+    OPPO_ENGINE,
 }
 
 /**

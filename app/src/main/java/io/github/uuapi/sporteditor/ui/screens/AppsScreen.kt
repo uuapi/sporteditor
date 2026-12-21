@@ -1,5 +1,6 @@
 package io.github.uuapi.sporteditor.ui.screens
 
+import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -21,10 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.uuapi.apkuikit.ConfirmDialog
-import com.uuapi.apkuikit.FolkDropdownRow
 import com.uuapi.apkuikit.GroupCard
 import com.uuapi.apkuikit.NoteText
 import com.uuapi.apkuikit.PageColumn
@@ -44,32 +46,19 @@ import com.uuapi.apkuikit.templates.ListDetailEntry
 import com.uuapi.apkuikit.templates.ListDetailTemplate
 import com.uuapi.apkuikit.theme.StatusLevel
 import io.github.uuapi.sporteditor.R
-import io.github.uuapi.sporteditor.core.DeliveryMode
-import io.github.uuapi.sporteditor.core.SimulateMode
 import io.github.uuapi.sporteditor.core.StepConfig
 import io.github.uuapi.sporteditor.core.StepMode
 import io.github.uuapi.sporteditor.target.HookStrategy
 import io.github.uuapi.sporteditor.target.TargetCatalog
 import io.github.uuapi.sporteditor.ui.LocalToastHost
 import io.github.uuapi.sporteditor.ui.SettingsRepository
-import io.github.uuapi.sporteditor.ui.components.SliderRow
-import io.github.uuapi.sporteditor.ui.components.StepperRow
-import kotlin.math.roundToInt
-
-private const val STEP_M = 10
-private const val STEP_MAX = 5_000
-private const val STEP_DAILY = 5_000
-private const val STEP_JITTER = 10
-private const val STEP_CADENCE = 10
-private const val JITTER_STEPS = StepConfig.MAX_JITTER / STEP_JITTER - 1
-private const val CADENCE_STEPS = StepConfig.MAX_CADENCE / STEP_CADENCE - 1
-private const val END_HOUR_STEPS = 23
+import io.github.uuapi.sporteditor.ui.components.StepConfigEditor
 
 /**
  * Adaptive master-detail app list. Expanded windows show the list and the selected app's
- * settings side by side (apkuikit [ListDetailTemplate]); compact windows navigate between the
- * two. Search, strategy filter chips and the selection itself are hoisted to the root so the
- * scaffold title and navigation icon follow the selected app.
+ * settings side by side; compact windows navigate between the two. Search, strategy filter
+ * chips and the selection itself are hoisted to the root so the scaffold title and navigation
+ * icon follow the selected app.
  */
 @Composable
 fun AppsScreen(
@@ -80,16 +69,18 @@ fun AppsScreen(
     onSelectPackage: (String?) -> Unit,
     contentPadding: PaddingValues,
 ) {
+    val resources = LocalResources.current
     var query by rememberSaveable { mutableStateOf("") }
-    var filterLabel by rememberSaveable { mutableStateOf("全部") }
+    val allFilter = stringResource(R.string.apps_filter_all)
+    var filterLabel by rememberSaveable { mutableStateOf(allFilter) }
     val keyword = query.trim()
     val window = rememberWindowWidthClass()
     val compactDetail = selectedPackage != null && !window.isAtLeast(WindowWidthClass.EXPANDED)
 
-    val filterOptions = remember { listOf("全部") + HookStrategy.entries.map { it.label } }
-    val strategyByPackage = remember { TargetCatalog.all.associate { it.packageName to it.strategy.label } }
+    val filterOptions = listOf(allFilter) + HookStrategy.entries.map { stringResource(it.labelRes) }
+    val strategyByPackage = TargetCatalog.all.associate { it.packageName to resources.getString(it.strategy.labelRes) }
 
-    val allEntries = remember(revision, repo.serviceBound) {
+    val allEntries = remember(revision, repo.serviceBound, resources) {
         TargetCatalog.all.map { app ->
             val config = repo.configFor(app.packageName)
             val custom = repo.hasOverride(app.packageName)
@@ -98,11 +89,11 @@ fun AppsScreen(
                 title = app.label,
                 subtitle = buildString {
                     append(app.packageName)
-                    if (custom) append(" · 已自定义")
-                    append(" · ")
-                    append(config.summary())
+                    if (custom) append(resources.getString(R.string.apps_item_custom_suffix))
+                    append(resources.getString(R.string.apps_item_summary_sep))
+                    append(config.summary(resources))
                 },
-                badge = app.strategy.label,
+                badge = resources.getString(app.strategy.labelRes),
             )
         }
     }
@@ -111,12 +102,14 @@ fun AppsScreen(
             val matchesKeyword = keyword.isEmpty() ||
                 entry.title.contains(keyword, ignoreCase = true) ||
                 entry.id.contains(keyword, ignoreCase = true)
-            val matchesFilter = filterLabel == "全部" || strategyByPackage[entry.id] == filterLabel
+            val matchesFilter = filterLabel == allFilter || strategyByPackage[entry.id] == filterLabel
             matchesKeyword && matchesFilter
         }
     }
 
-    // Keep the two-pane selection consistent with the current search / filter.
+    LaunchedEffect(keyword, filterLabel, allFilter) {
+        if (filterLabel != allFilter && filterLabel !in filterOptions) filterLabel = allFilter
+    }
     LaunchedEffect(keyword, filterLabel) {
         if (selectedPackage != null && entries.none { it.id == selectedPackage }) onSelectPackage(null)
     }
@@ -129,13 +122,13 @@ fun AppsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = "搜索应用名或包名",
+                placeholder = stringResource(R.string.apps_search_placeholder),
                 leadingIcon = { StyleIcon(R.drawable.ic_search, null) },
             )
             StyleFilterChipRow(
                 options = filterOptions,
                 selected = setOf(filterLabel),
-                onSelectionChange = { selection -> filterLabel = selection.firstOrNull() ?: "全部" },
+                onSelectionChange = { selection -> filterLabel = selection.firstOrNull() ?: allFilter },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                 multiSelect = false,
             )
@@ -157,10 +150,10 @@ fun AppsScreen(
                 }
             },
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            title = "目标应用 · ${entries.size}",
-            backLabel = "返回列表",
-            emptyTitle = "没有匹配的应用",
-            emptyDescription = "试试更短的关键词，或切换策略筛选查看全部 ${TargetCatalog.all.size} 个目标。",
+            title = stringResource(R.string.apps_list_title, entries.size),
+            backLabel = stringResource(R.string.apps_back_label),
+            emptyTitle = stringResource(R.string.apps_empty_title),
+            emptyDescription = stringResource(R.string.apps_empty_desc, TargetCatalog.all.size),
             contentPadding = PaddingValues(bottom = 16.dp),
         )
     }
@@ -175,6 +168,7 @@ private fun AppDetail(
     onRevision: () -> Unit,
     contentPadding: PaddingValues,
 ) {
+    val resources = LocalResources.current
     val app = TargetCatalog.find(packageName) ?: return
     val toast = LocalToastHost.current
     val custom = remember(packageName, revision) { repo.hasOverride(packageName) }
@@ -189,133 +183,39 @@ private fun AppDetail(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Pill(
-                    text = app.strategy.label,
+                    text = stringResource(app.strategy.labelRes),
                     container = MaterialTheme.colorScheme.secondaryContainer,
                     content = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 StatusTag(
-                    text = if (custom) "已自定义" else "跟随默认",
+                    text = stringResource(if (custom) R.string.apps_custom else R.string.apps_follow_default),
                     level = if (custom) StatusLevel.INFO else StatusLevel.UNKNOWN,
                 )
                 StatusTag(
-                    text = if (draft.enabled) "启用" else "停用",
+                    text = stringResource(if (draft.enabled) R.string.apps_enabled else R.string.apps_disabled),
                     level = if (draft.enabled) StatusLevel.OK else StatusLevel.WARN,
                 )
             }
         }
 
-        item { SectionHeader("编辑参数") }
+        item { SectionHeader(stringResource(R.string.apps_section_edit)) }
         item {
             GroupCard {
                 SettingsSwitchRow(
                     icon = R.drawable.ic_nav_status,
-                    title = "启用此应用",
-                    summary = "关闭后即使命中作用域也不改写步数",
+                    title = stringResource(R.string.apps_enable_title),
+                    summary = stringResource(R.string.apps_enable_summary),
                     checked = draft.enabled,
                     onChange = { draft = draft.copy(enabled = it) },
                 )
                 RowDivider()
-                FolkDropdownRow(
-                    title = "步数模式",
-                    value = draft.mode.label,
-                    summary = draft.mode.description,
-                    icon = R.drawable.ic_refresh,
-                    options = StepMode.entries.map { it.label },
-                    selectedIndex = draft.mode.ordinal,
-                    onSelect = { draft = draft.withMode(StepMode.entries[it]) },
-                )
-                RowDivider()
-                FolkDropdownRow(
-                    title = "接管方式",
-                    value = draft.delivery.label,
-                    summary = draft.delivery.description,
-                    icon = R.drawable.ic_nav_status,
-                    options = DeliveryMode.entries.map { it.label },
-                    selectedIndex = draft.delivery.ordinal,
-                    onSelect = { draft = draft.copy(delivery = DeliveryMode.entries[it]) },
-                )
-                RowDivider()
-                FolkDropdownRow(
-                    title = "传感器模拟",
-                    value = draft.simulate.label,
-                    summary = draft.simulate.description,
-                    icon = R.drawable.ic_dashboard,
-                    options = SimulateMode.entries.map { it.label },
-                    selectedIndex = draft.simulate.ordinal,
-                    onSelect = { draft = draft.copy(simulate = SimulateMode.entries[it]) },
-                )
-                RowDivider()
-                StepperRow(
-                    title = "步数基数 m",
-                    summary = when (draft.mode) {
-                        StepMode.MULTIPLY -> "放大步数增量的倍数"
-                        StepMode.ADD -> "在原始步数增量上额外增加"
-                        StepMode.AUTO -> "每个计步事件增加的步数"
-                        StepMode.REPLACE -> "固定上报的目标步数"
-                    },
-                    value = draft.m,
-                    min = StepConfig.MIN_M,
-                    max = StepConfig.MAX_M,
-                    step = STEP_M,
-                    onValueChange = { draft = draft.copy(m = it) },
-                )
-                RowDivider()
-                StepperRow(
-                    title = "步数上限 max",
-                    summary = "改写后的步数不会超过该值",
-                    value = draft.max,
-                    min = StepConfig.MIN_MAX,
-                    max = StepConfig.MAX_MAX,
-                    step = STEP_MAX,
-                    onValueChange = { draft = draft.copy(max = it) },
-                )
-                RowDivider()
-                StepperRow(
-                    title = "每日预算",
-                    summary = "当天对外上报的最大增量，跨天重新计算",
-                    value = draft.dailyLimit,
-                    min = StepConfig.MIN_DAILY_LIMIT,
-                    max = StepConfig.MAX_MAX,
-                    step = STEP_DAILY,
-                    onValueChange = { draft = draft.copy(dailyLimit = it) },
-                )
-                RowDivider()
-                SliderRow(
-                    title = "每日抖动",
-                    summary = "每天在预算上叠加 0..该值 的随机额度（0 关闭）",
-                    valueText = "${draft.jitter}",
-                    value = draft.jitter.toFloat(),
-                    valueRange = 0f..StepConfig.MAX_JITTER.toFloat(),
-                    steps = JITTER_STEPS,
-                    onValueChange = { draft = draft.copy(jitter = it.roundToInt()) },
-                )
-                RowDivider()
-                SliderRow(
-                    title = "步频上限（接管模式）",
-                    summary = "0 表示随活动节律在 46–104 步/分自动变化",
-                    valueText = if (draft.cadence == 0) "自动" else "${draft.cadence} 步/分",
-                    value = draft.cadence.toFloat(),
-                    valueRange = 0f..StepConfig.MAX_CADENCE.toFloat(),
-                    steps = CADENCE_STEPS,
-                    onValueChange = { draft = draft.copy(cadence = it.roundToInt()) },
-                )
-                RowDivider()
-                SettingsSwitchRow(
-                    icon = R.drawable.ic_refresh,
-                    title = "跨天归零",
-                    summary = "开启后新的一天从 0 重新累计（默认关闭：延续昨日值不回跳）",
-                    checked = draft.dailyReset,
-                    onChange = { draft = draft.copy(dailyReset = it) },
-                )
-                RowDivider()
-                SliderRow(
-                    title = "截止时间",
-                    summary = "当天该小时之后停止改写（24 表示全天）",
-                    valueText = "${draft.endHour}:00",
-                    value = draft.endHour.toFloat(),
-                    valueRange = 0f..24f,
-                    steps = END_HOUR_STEPS,
-                    onValueChange = { draft = draft.copy(endHour = it.roundToInt()) },
+                StepConfigEditor(
+                    config = draft,
+                    onChange = { draft = it },
+                    targetOptions = true,
+                    showMax = true,
+                    showCadence = true,
+                    dailyResetSummary = R.string.daily_reset_summary_app,
                 )
             }
         }
@@ -326,18 +226,18 @@ private fun AppDetail(
             ) {
                 ClickSparkBox(modifier = Modifier.weight(1f)) {
                     StyleButton(
-                        text = "保存并应用",
+                        text = stringResource(R.string.apps_save),
                         primary = true,
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             repo.saveConfigFor(packageName, draft)
                             onRevision()
-                            toast.success("已保存 ${app.label} 的配置")
+                            toast.success(resources.getString(R.string.toast_app_saved, app.label))
                         },
                     )
                 }
                 StyleButton(
-                    text = "恢复默认",
+                    text = stringResource(R.string.apps_restore),
                     enabled = custom || draft != repo.defaultConfig(),
                     modifier = Modifier.weight(1f),
                     onClick = { showRestoreConfirm = true },
@@ -345,18 +245,18 @@ private fun AppDetail(
             }
         }
 
-        item { SectionHeader("Hook 策略") }
+        item { SectionHeader(stringResource(R.string.apps_section_strategy)) }
         item {
             GroupCard {
                 GroupBlockColumn(Modifier.padding(16.dp)) {
                     Text(
-                        text = app.strategy.label,
+                        text = stringResource(app.strategy.labelRes),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = app.strategy.description,
+                        text = stringResource(app.strategy.descriptionRes),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -365,11 +265,9 @@ private fun AppDetail(
         }
         item {
             NoteText(
-                if (custom) {
-                    "此应用使用独立配置；保存后会写入远程偏好并立即在目标进程生效。"
-                } else {
-                    "当前跟随默认参数；保存任意改动后会创建独立配置。"
-                },
+                stringResource(
+                    if (custom) R.string.apps_note_custom else R.string.apps_note_default,
+                ),
             )
         }
         item { Spacer(Modifier.height(12.dp)) }
@@ -377,33 +275,36 @@ private fun AppDetail(
 
     ConfirmDialog(
         visible = showRestoreConfirm,
-        title = "恢复默认配置？",
-        message = "将移除 ${app.label}（${app.packageName}）的独立配置，改为跟随默认参数。",
-        confirmLabel = "恢复默认",
+        title = stringResource(R.string.apps_restore_title),
+        message = stringResource(R.string.apps_restore_message, app.label, app.packageName),
+        confirmLabel = stringResource(R.string.apps_restore_confirm),
         destructive = true,
         onConfirm = {
             showRestoreConfirm = false
             repo.clearOverride(packageName)
             onRevision()
-            toast.info("${app.label} 已跟随默认")
+            toast.info(resources.getString(R.string.toast_app_follow_default, app.label))
         },
         onDismiss = { showRestoreConfirm = false },
     )
 }
 
-private fun StepConfig.summary(): String = when {
-    !enabled -> "已停用"
+private fun StepConfig.summary(resources: Resources): String = when {
+    !enabled -> resources.getString(R.string.apps_summary_disabled)
     else -> buildString {
-        append(mode.label)
-        append(" · ")
-        append(when (mode) {
-            StepMode.MULTIPLY -> "×$m"
-            StepMode.ADD -> "+$m"
-            StepMode.AUTO -> "$m/事件"
-            StepMode.REPLACE -> "$m"
-        })
-        append(" · 预算 $dailyLimit")
-        append(" · ")
-        append(delivery.label)
+        append(resources.getString(mode.labelRes))
+        append(resources.getString(R.string.apps_item_summary_sep))
+        append(
+            when (mode) {
+                StepMode.MULTIPLY -> resources.getString(R.string.summary_multiply, m)
+                StepMode.ADD -> resources.getString(R.string.summary_add, m)
+                StepMode.AUTO -> resources.getString(R.string.summary_auto, m)
+                StepMode.REPLACE -> resources.getString(R.string.summary_replace, m)
+            },
+        )
+        append(resources.getString(R.string.apps_item_summary_sep))
+        append(resources.getString(R.string.summary_budget, dailyLimit))
+        append(resources.getString(R.string.apps_item_summary_sep))
+        append(resources.getString(delivery.labelRes))
     }
 }

@@ -1,5 +1,6 @@
 package io.github.uuapi.sporteditor.ui.screens
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -42,34 +43,38 @@ import io.github.uuapi.sporteditor.BuildConfig
 import io.github.uuapi.sporteditor.R
 import io.github.uuapi.sporteditor.ui.AppearancePrefs
 
-private fun skinName(style: ApkUiStyle): String = when (style) {
-    ApkUiStyle.COUI -> "ColorOS 风格"
-    ApkUiStyle.MIUIX -> "HyperOS 风格"
-    ApkUiStyle.MOCHI -> "液态玻璃"
-    ApkUiStyle.MATERIAL -> "原生风格"
+@StringRes
+private fun skinNameRes(style: ApkUiStyle): Int = when (style) {
+    ApkUiStyle.COUI -> R.string.skin_coui
+    ApkUiStyle.MIUIX -> R.string.skin_miuix
+    ApkUiStyle.MOCHI -> R.string.skin_mochi
+    ApkUiStyle.MATERIAL -> R.string.skin_material
 }
 
-private fun paletteName(option: PaletteStyleOption): String = when (option) {
-    PaletteStyleOption.TONAL_SPOT -> "柔和"
-    PaletteStyleOption.NEUTRAL -> "中性"
-    PaletteStyleOption.VIBRANT -> "鲜明"
-    PaletteStyleOption.EXPRESSIVE -> "活泼"
-    PaletteStyleOption.RAINBOW -> "彩虹"
-    PaletteStyleOption.FRUIT_SALAD -> "撞色"
-    PaletteStyleOption.MONOCHROME -> "单色"
-    PaletteStyleOption.FIDELITY -> "原色"
-    PaletteStyleOption.CONTENT -> "均衡"
+@StringRes
+private fun paletteNameRes(option: PaletteStyleOption): Int = when (option) {
+    PaletteStyleOption.TONAL_SPOT -> R.string.palette_tonal_spot
+    PaletteStyleOption.NEUTRAL -> R.string.palette_neutral
+    PaletteStyleOption.VIBRANT -> R.string.palette_vibrant
+    PaletteStyleOption.EXPRESSIVE -> R.string.palette_expressive
+    PaletteStyleOption.RAINBOW -> R.string.palette_rainbow
+    PaletteStyleOption.FRUIT_SALAD -> R.string.palette_fruit_salad
+    PaletteStyleOption.MONOCHROME -> R.string.palette_monochrome
+    PaletteStyleOption.FIDELITY -> R.string.palette_fidelity
+    PaletteStyleOption.CONTENT -> R.string.palette_content
 }
 
-private fun specName(option: ColorSpecOption): String = when (option) {
-    ColorSpecOption.SPEC_2021 -> "经典"
-    ColorSpecOption.SPEC_2025 -> "新版"
+@StringRes
+private fun specNameRes(option: ColorSpecOption): Int = when (option) {
+    ColorSpecOption.SPEC_2021 -> R.string.spec_classic
+    ColorSpecOption.SPEC_2025 -> R.string.spec_new
 }
 
-private fun contrastName(option: ContrastOption): String = when (option) {
-    ContrastOption.STANDARD -> "标准"
-    ContrastOption.MEDIUM -> "中等"
-    ContrastOption.HIGH -> "高"
+@StringRes
+private fun contrastNameRes(option: ContrastOption): Int = when (option) {
+    ContrastOption.STANDARD -> R.string.contrast_standard
+    ContrastOption.MEDIUM -> R.string.contrast_medium
+    ContrastOption.HIGH -> R.string.contrast_high
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -98,11 +103,11 @@ fun AppearanceScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        ApkUiAvatar(name = skinName(appearance.apkUiStyle), size = 44.dp)
+                        ApkUiAvatar(name = stringResource(skinNameRes(appearance.apkUiStyle)), size = 44.dp)
                         Column(Modifier.weight(1f)) {
-                            RowTitle("当前外观")
+                            RowTitle(stringResource(R.string.appearance_current_title))
                             Spacer(Modifier.height(2.dp))
-                            RowSummary(skinName(appearance.apkUiStyle), small = true)
+                            RowSummary(stringResource(skinNameRes(appearance.apkUiStyle)), small = true)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -116,18 +121,18 @@ fun AppearanceScreen(
                             content = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         Pill(
-                            text = paletteName(appearance.paletteStyle),
+                            text = stringResource(paletteNameRes(appearance.paletteStyle)),
                             container = MaterialTheme.colorScheme.surfaceContainerHighest,
                             content = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Pill(
-                            text = contrastName(appearance.contrast),
+                            text = stringResource(contrastNameRes(appearance.contrast)),
                             container = MaterialTheme.colorScheme.surfaceContainerHighest,
                             content = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (frosted) {
                             Pill(
-                                text = "磨砂底栏",
+                                text = stringResource(R.string.appearance_pill_frosted),
                                 container = MaterialTheme.colorScheme.tertiaryContainer,
                                 content = MaterialTheme.colorScheme.onTertiaryContainer,
                             )
@@ -137,22 +142,25 @@ fun AppearanceScreen(
             }
         }
 
-        item { SectionHeader("界面风格") }
+        item { SectionHeader(stringResource(R.string.appearance_section_style)) }
         item {
             GroupCard {
                 FolkDropdownRow(
-                    title = "界面风格",
-                    value = skinName(appearance.apkUiStyle),
+                    title = stringResource(R.string.appearance_style_title),
+                    value = stringResource(skinNameRes(appearance.apkUiStyle)),
                     icon = R.drawable.ic_palette,
-                    options = skins.map { skinName(it) },
+                    options = skins.map { stringResource(skinNameRes(it)) },
                     selectedIndex = selectedSkinIndex,
                     onSelect = { onAppearanceChange(appearance.copy(apkUiStyle = skins[it])) },
                 )
                 RowDivider()
                 FolkDropdownRow(
-                    title = "深浅色",
+                    title = stringResource(R.string.appearance_dark_title),
                     value = stringResource(appearance.colorMode.labelRes),
-                    summary = if (appearance.colorMode.monet) "从壁纸取色" else "手动指定深浅色",
+                    summary = stringResource(
+                        if (appearance.colorMode.monet) R.string.appearance_dark_summary_monet
+                        else R.string.appearance_dark_summary_manual,
+                    ),
                     icon = R.drawable.ic_brightness,
                     options = ColorMode.entries.map { stringResource(it.labelRes) },
                     selectedIndex = appearance.colorMode.ordinal,
@@ -161,7 +169,7 @@ fun AppearanceScreen(
             }
         }
 
-        item { SectionHeader("主色") }
+        item { SectionHeader(stringResource(R.string.appearance_section_seed)) }
         item {
             GroupCard {
                 GroupBlock(Modifier.padding(16.dp)) {
@@ -181,62 +189,66 @@ fun AppearanceScreen(
             }
         }
 
-        item { SectionHeader("色彩") }
+        item { SectionHeader(stringResource(R.string.appearance_section_colors)) }
         item {
             GroupCard {
                 FolkDropdownRow(
-                    title = "色彩风格",
-                    value = paletteName(appearance.paletteStyle),
+                    title = stringResource(R.string.appearance_palette_title),
+                    value = stringResource(paletteNameRes(appearance.paletteStyle)),
                     summary = appearance.paletteStyle.description,
                     icon = R.drawable.ic_palette,
-                    options = PaletteStyleOption.entries.map { paletteName(it) },
+                    options = PaletteStyleOption.entries.map { stringResource(paletteNameRes(it)) },
                     selectedIndex = appearance.paletteStyle.ordinal,
                     onSelect = { onAppearanceChange(appearance.copy(paletteStyle = PaletteStyleOption.entries[it])) },
                 )
                 RowDivider()
                 FolkDropdownRow(
-                    title = "配色规范",
-                    value = specName(appearance.colorSpec),
+                    title = stringResource(R.string.appearance_spec_title),
+                    value = stringResource(specNameRes(appearance.colorSpec)),
                     summary = if (appearance.colorSpec == ColorSpecOption.SPEC_2025 && !appearance.paletteStyle.supportsSpec2025) {
-                        "当前色彩风格不支持新版，会自动回退到经典"
+                        stringResource(R.string.appearance_spec_fallback)
                     } else {
                         null
                     },
-                    options = ColorSpecOption.entries.map { specName(it) },
+                    options = ColorSpecOption.entries.map { stringResource(specNameRes(it)) },
                     selectedIndex = appearance.colorSpec.ordinal,
                     onSelect = { onAppearanceChange(appearance.copy(colorSpec = ColorSpecOption.entries[it])) },
                 )
                 RowDivider()
                 FolkDropdownRow(
-                    title = "对比度",
-                    value = contrastName(appearance.contrast),
-                    options = ContrastOption.entries.map { contrastName(it) },
+                    title = stringResource(R.string.appearance_contrast_title),
+                    value = stringResource(contrastNameRes(appearance.contrast)),
+                    options = ContrastOption.entries.map { stringResource(contrastNameRes(it)) },
                     selectedIndex = appearance.contrast.ordinal,
                     onSelect = { onAppearanceChange(appearance.copy(contrast = ContrastOption.entries[it])) },
                 )
             }
         }
 
-        item { SectionHeader("底栏") }
+        item { SectionHeader(stringResource(R.string.appearance_section_bar)) }
         item {
             GroupCard {
                 SettingsSwitchRow(
                     icon = R.drawable.ic_dashboard,
-                    title = "磨砂底栏",
-                    summary = "开启后底栏使用实时模糊（Android 13+）",
+                    title = stringResource(R.string.appearance_frosted_title),
+                    summary = stringResource(R.string.appearance_frosted_summary),
                     checked = frosted,
                     onChange = onFrostedChange,
                 )
             }
         }
 
-        item { SectionHeader("关于") }
+        item { SectionHeader(stringResource(R.string.appearance_section_about)) }
         item {
             GroupCard {
                 SettingsActionRow(
                     icon = R.drawable.ic_level_info,
-                    title = "关于运动修改器",
-                    summary = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 版本与开源许可",
+                    title = stringResource(R.string.appearance_about_title),
+                    summary = stringResource(
+                        R.string.appearance_about_summary,
+                        BuildConfig.VERSION_NAME,
+                        BuildConfig.VERSION_CODE,
+                    ),
                     trailingIcon = R.drawable.ic_chevron_right,
                     onClick = onOpenAbout,
                 )
