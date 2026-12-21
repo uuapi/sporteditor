@@ -29,6 +29,9 @@ internal class StepSource(
     private var lastCounterRaw: Float? = null
     private var lastCounterAt = 0L
 
+    /** Detector steps already counted since the last counter sample (subtracted from its delta). */
+    private var detectorSinceCounter = 0f
+
     /**
      * Rewrites one step event. The caller has already verified [StepEngine.isActive].
      *
@@ -59,6 +62,7 @@ internal class StepSource(
                 virtualRaw = raw.coerceAtLeast(0f)
                 lastCounterRaw = raw
                 lastCounterAt = now
+                detectorSinceCounter = 0f
                 if (cfg.mode != StepMode.REPLACE) {
                     val baseline = StepEngine.DailyStepState(
                         epochDay = day,
@@ -82,11 +86,22 @@ internal class StepSource(
                 // value silently; real steps taken while the process was dead are not counted.
                 lastCounterRaw = raw
                 lastCounterAt = now
+                detectorSinceCounter = 0f
             } else {
                 lastCounterAt = now
                 if (raw > previous) {
-                    virtualRaw += raw - previous
-                    advanced = true
+                    // The hardware counter delta includes detector steps that were already added
+                    // while the counter was silent (batched delivery); only add the remainder.
+                    val realDelta = raw - previous
+                    val credited = detectorSinceCounter
+                    detectorSinceCounter = 0f
+                    val extra = realDelta - credited
+                    if (extra > 0f) {
+                        virtualRaw += extra
+                        advanced = true
+                    }
+                } else {
+                    detectorSinceCounter = 0f
                 }
                 lastCounterRaw = raw
             }
@@ -98,7 +113,17 @@ internal class StepSource(
             }
             val delta = raw.coerceAtLeast(0f)
             if (delta > 0f) {
+                if (state == null) {
+                    // Seed a zero baseline so the first detector step is transformed like the rest
+                    // (the counter branch still treats its first raw value as a baseline).
+                    state = StepEngine.DailyStepState(
+                        epochDay = day,
+                        initialized = true,
+                        elapsedRealtime = now,
+                    )
+                }
                 virtualRaw += delta
+                detectorSinceCounter += delta
                 advanced = true
             }
         }

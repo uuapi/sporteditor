@@ -1,5 +1,6 @@
 package io.github.uuapi.sporteditor.module
 
+import java.util.concurrent.TimeUnit
 /**
  * Root-based diagnostics for the manager app.
  *
@@ -64,12 +65,34 @@ object Diagnostics {
         fun build() = TargetState(pkg, lastReported.toMap(), days.toMap())
     }
 
+    /**
+     * Runs a root shell command with a hard timeout. Output is drained on a daemon thread so a
+     * large result cannot block the process, and a hanging `su` prompt is killed instead of
+     * leaving the UI on its loading state forever.
+     */
     private fun exec(command: String): String? = runCatching {
         val process = ProcessBuilder("su", "-c", command)
             .redirectErrorStream(true)
             .start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        val exit = process.waitFor()
-        if (exit == 0 || output.isNotBlank()) output else null
+        val output = StringBuffer()
+        val reader = Thread({
+            runCatching {
+                process.inputStream.bufferedReader().use { buffer -> output.append(buffer.readText()) }
+            }
+        }, "SportEditorDiag").apply {
+            isDaemon = true
+            start()
+        }
+        val finished = process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        if (!finished) {
+            process.destroyForcibly()
+            return@runCatching null
+        }
+        reader.join(READER_JOIN_MS)
+        val text = output.toString()
+        if (process.exitValue() == 0 || text.isNotBlank()) text else null
     }.getOrNull()
+
+    private const val TIMEOUT_SECONDS = 8L
+    private const val READER_JOIN_MS = 1_000L
 }

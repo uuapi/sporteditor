@@ -19,9 +19,11 @@ import kotlinx.coroutines.launch
  *
  * The app's private [SharedPreferences] is authoritative so the UI survives process death and
  * reboots; every write is mirrored into libxposed remote preferences (group "sporteditor")
- * when the LSPosed service is bound. When the service connects, [pushAll] replays the whole
- * local state into the daemon on a background thread, which covers the case where remote
- * preferences were reset without blocking the main thread during service binding.
+ * when the LSPosed service is bound.
+ *
+ * All remote writes are serialised on a single-threaded IO dispatcher: service binding pushes
+ * the complete local state in the background, per-write mirrors queue behind it, and snapshots
+ * are taken inside the queued task so a slow push can never overwrite a newer edit.
  */
 class SettingsRepository internal constructor(
     private val local: SharedPreferences,
@@ -30,7 +32,7 @@ class SettingsRepository internal constructor(
         context.applicationContext.getSharedPreferences(LOCAL_PREFS, Context.MODE_PRIVATE),
     )
 
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     @Volatile
     private var remote: SharedPreferences? = null
@@ -46,12 +48,24 @@ class SettingsRepository internal constructor(
             return
         }
         val prefs = runCatching { service.getRemotePreferences(ConfigKeys.GROUP) }.getOrNull()
+        bindRemote(prefs)
+    }
+
+    /** Binds a remote preference store and queues a full replay on the serialised IO queue. */
+    internal fun bindRemote(prefs: SharedPreferences?) {
         remote = prefs
         serviceBound = prefs != null
         if (prefs != null) {
-            val snapshot = localSnapshot()
-            ioScope.launch { runCatching { pushSnapshot(prefs, snapshot) } }
+            ioScope.launch {
+                if (remote !== prefs) return@launch
+                runCatching { pushAllTo(prefs) }
+            }
         }
+    }
+
+    /** Suspends until every queued remote write has finished (used by tests and explicit sync). */
+    internal suspend fun awaitRemoteIdle() {
+        ioScope.launch { }.join()
     }
 
     private class LocalSnapshot(
@@ -68,13 +82,31 @@ class SettingsRepository internal constructor(
         return LocalSnapshot(default, overrides)
     }
 
-    private fun pushSnapshot(prefs: SharedPreferences, snapshot: LocalSnapshot) {
+    private fun pushAllTo(prefs: SharedPreferences) {
+        val snapshot = localSnapshot()
         prefs.edit {
             ConfigCodec.write(this, ConfigKeys.DEFAULT_PREFIX, snapshot.default)
             for ((pkg, cfg) in snapshot.overrides) {
                 ConfigCodec.write(this, ConfigKeys.prefixFor(pkg), cfg)
             }
             putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis())
+        }
+    }
+
+    private fun enqueueRemote(block: (SharedPreferences) -> Unit) {
+        if (remote == null) return
+        ioScope.launch {
+            val prefs = remote ?: return@launch
+            runCatching { block(prefs) }
+        }
+    }
+
+    private fun writeRemote(prefix: String, config: StepConfig) {
+        enqueueRemote { prefs ->
+            prefs.edit {
+                ConfigCodec.write(this, prefix, config)
+                putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis())
+            }
         }
     }
 
@@ -108,8 +140,7 @@ class SettingsRepository internal constructor(
     fun clearOverride(packageName: String) {
         val prefix = ConfigKeys.prefixFor(packageName)
         local.edit { ConfigCodec.remove(this, prefix) }
-        val prefs = remote ?: return
-        runCatching {
+        enqueueRemote { prefs ->
             prefs.edit {
                 ConfigCodec.remove(this, prefix)
                 putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis())
@@ -158,32 +189,22 @@ class SettingsRepository internal constructor(
         }
 
         local.edit { writeAll(this) }
-        val remotePrefs = remote
-        if (remotePrefs != null) {
-            runCatching {
-                remotePrefs.edit {
-                    writeAll(this)
-                    putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis())
-                }
+        enqueueRemote { prefs ->
+            prefs.edit {
+                writeAll(this)
+                putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis())
             }
         }
         return true
     }
 
     /** Replays every local setting into remote preferences when the service (re)connects. */
-    fun pushAll() {
-        val prefs = remote ?: return
-        runCatching { pushSnapshot(prefs, localSnapshot()) }
-    }
-
-    private fun writeRemote(prefix: String, config: StepConfig) {
-        val prefs = remote ?: return
-        runCatching {
-            prefs.edit {
-                ConfigCodec.write(this, prefix, config)
-                putLong(ConfigKeys.KEY_SYNC_STAMP, System.currentTimeMillis())
-            }
+    suspend fun pushAll() {
+        val job = ioScope.launch {
+            val prefs = remote ?: return@launch
+            runCatching { pushAllTo(prefs) }
         }
+        job.join()
     }
 
     companion object {

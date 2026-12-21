@@ -1,6 +1,8 @@
 package io.github.uuapi.sporteditor
 
+import io.github.uuapi.sporteditor.core.ConfigCodec
 import io.github.uuapi.sporteditor.core.ConfigJson
+import io.github.uuapi.sporteditor.core.ConfigKeys
 import io.github.uuapi.sporteditor.core.DeliveryMode
 import io.github.uuapi.sporteditor.core.StepConfig
 import io.github.uuapi.sporteditor.core.StepMode
@@ -10,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class SettingsRepositoryTest {
@@ -106,5 +109,25 @@ class SettingsRepositoryTest {
         assertTrue(repo.hasOverride("com.tencent.mm"))
         assertEquals(444, repo.configFor("com.tencent.mm").m)
         assertNotNull(repo.configJson())
+    }
+    @Test
+    fun remoteReplayNeverOverwritesNewerEditsAndClearUpdatesStamp() = runBlocking {
+        val local = FakeSharedPreferences()
+        val remote = FakeSharedPreferences()
+        val repo = SettingsRepository(local)
+        repo.saveDefault(StepConfig(enabled = true, m = 111))
+        repo.saveConfigFor("com.tencent.mm", StepConfig(enabled = true, m = 444))
+
+        // Binding queues a full replay; an immediate edit must win after the queue drains.
+        repo.bindRemote(remote)
+        repo.saveDefault(StepConfig(enabled = true, m = 222))
+        repo.awaitRemoteIdle()
+        assertEquals(222, ConfigCodec.read(remote, ConfigKeys.DEFAULT_PREFIX).m)
+        assertEquals(444, ConfigCodec.read(remote, ConfigKeys.prefixFor("com.tencent.mm")).m)
+
+        repo.clearOverride("com.tencent.mm")
+        repo.awaitRemoteIdle()
+        assertFalse(remote.getInt(ConfigKeys.m(ConfigKeys.prefixFor("com.tencent.mm")), 0) != 0)
+        assertTrue(remote.getLong(ConfigKeys.KEY_SYNC_STAMP, 0L) > 0L)
     }
 }

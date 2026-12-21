@@ -157,6 +157,47 @@ class DailyStepEngineTest {
     }
 
     @Test
+    fun replaceModeIgnoresHardwareCounterAboveFixedValue() {
+        val day = 20_000L
+        val config = cfg(m = 100, mode = StepMode.REPLACE, dailyLimit = 20_000, jitter = 0)
+
+        // A real counter already at 5000 steps must not lift the fixed target above m.
+        var r = StepEngine.transformDaily(5_000f, config, null, day, 1_000, 10)
+        assertEquals(100f, r.value, 0.001f)
+        r = StepEngine.transformDaily(5_001f, config, r.state, day, 2_000, 10)
+        assertEquals(100f, r.value, 0.001f)
+        r = StepEngine.transformDaily(5_500f, config, r.state, day, 3_000, 10)
+        assertEquals(100f, r.value, 0.001f)
+    }
+
+    @Test
+    fun replaceModeKeepsMonotonicWhenSwitchingFromHigherReportedValue() {
+        val day = 20_000L
+        val config = cfg(m = 100, mode = StepMode.REPLACE, dailyLimit = 20_000, jitter = 0)
+        val previous = StepEngine.DailyStepState(
+            epochDay = day,
+            baselineRaw = 100f,
+            lastRaw = 5_000f,
+            dayStartReported = 0f,
+            lastReported = 8_000f,
+            dailyBudget = 20_000,
+            autoCount = 0,
+            elapsedRealtime = 1_000,
+            rawDeltaOffset = 0f,
+            initialized = true,
+        )
+        val r = StepEngine.transformDaily(5_001f, config, previous, day, 2_000, 10)
+        assertEquals(8_000f, r.value, 0.001f)
+    }
+
+    @Test
+    fun replaceModeIncrementalDetectorReportsFixedValue() {
+        val config = cfg(m = 100, mode = StepMode.REPLACE, dailyLimit = 20_000, jitter = 0)
+        val r = StepEngine.transformDaily(1f, config, null, 20_000L, 1_000, 10, incremental = true)
+        assertEquals(100f, r.value, 0.001f)
+    }
+
+    @Test
     fun detectorModeIsIncremental() {
         val config = cfg(m = 3, dailyLimit = 100, jitter = 0)
         val day = 20_000L

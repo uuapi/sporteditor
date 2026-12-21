@@ -2,6 +2,23 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v1.4.3] — 功能缺陷修复
+
+版本 1.4.2(9) → 1.4.3(10)。修复固定值模式、虚拟传感器、配置同步、Health Connect 与诊断 / 计步边界问题。
+
+### 修复
+- **固定值模式（`StepMode.REPLACE`）**：全新状态不再把硬件计数值当作已上报值，`dayStartReported / lastReported` 从 0 起算；真实计数器已大于 `m` 时仍上报固定 `m`，已有更高上报值时依旧保持单调不回退。
+- **虚拟传感器 + REWRITE**：`REWRITE` 下绑定到 mock Sensor 的监听器也由 `StepDelivery` 合成流驱动（步数 + IMU / 气压）；真实传感器监听器仍走原地改写，`REPLACE` 行为不变。`VirtualSensorProvider` 的 mock 缓存不再写入 null，避免 `ConcurrentHashMap` 空指针。
+- **配置同步串行化**：`SettingsRepository` 的全部远端偏好写入改到单并发 IO 队列；服务绑定后的全量回放与后续编辑按顺序执行，快照在队列任务内读取，旧快照不会再覆盖新编辑；`pushAll()` 改为挂起函数并等待队列。
+- **Health Connect 写入安全**：删除旧记录失败时中止并保留 record id；删除后插入失败会按最近一次成功计划恢复，避免丢数据；新增计划编解码单元测试。
+- **诊断超时**：`su` 命令 8 秒超时后强制结束进程，输出由后台线程 drain，root 授权卡死时不再让界面永久停留在骨架屏。
+- **状态写入节流**：`DailyStateStore` 按 2 秒间隔合并写入并安排尾部落盘，首次写入与跨天立即落盘，降低每步触发的 SharedPreferences 写入。
+- **计步边界**：`STEP_DETECTOR` 首个事件从零基线参与变换（倍率生效）；counter 静默期间 detector 已计入的步数会在 counter 恢复时从硬件增量中扣除，避免重复计步。
+
+### 质量
+- JVM 单测 54 → 60 项（新增固定值模式、仓库远端回放、健康计划编解码回归测试）。
+- Android lint 0 error / 0 warning；Release APK 约 5.71 MB。
+
 ## [v1.4.2] — 文案资源化与结构、构建优化
 
 版本 1.4.1(8) → 1.4.2(9)。集中管理全部界面文案，消除重复表单与主线程同步，补测试并清零 lint。

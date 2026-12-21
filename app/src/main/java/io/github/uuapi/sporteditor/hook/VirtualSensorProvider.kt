@@ -87,8 +87,12 @@ internal object VirtualSensorProvider {
     /** True when [sensor] is one of the mock Sensor instances created by this provider. */
     fun isMock(sensor: Sensor?): Boolean = sensor != null && cache.containsValue(sensor)
 
-    private fun mockSensor(classLoader: ClassLoader, type: Int): Sensor? =
-        cache.getOrPut(type) { runCatching { create(classLoader, type) }.getOrNull() }
+    private fun mockSensor(classLoader: ClassLoader, type: Int): Sensor? {
+        cache[type]?.let { return it }
+        // ConcurrentHashMap rejects null values, so failed creation must not be stored with getOrPut.
+        val created = runCatching { create(classLoader, type) }.getOrNull() ?: return null
+        return cache.putIfAbsent(type, created) ?: created
+    }
 
     @SuppressLint("DiscouragedPrivateApi")
     private fun create(classLoader: ClassLoader, type: Int): Sensor? {

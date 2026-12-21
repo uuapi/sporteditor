@@ -17,6 +17,8 @@ import io.github.uuapi.sporteditor.core.StepMode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * T6: writes today's virtual step total into Android Health Connect so the system health
@@ -65,17 +67,20 @@ class HealthConnectWriter private constructor() {
     suspend fun applySteps(context: Context, totalSteps: Long): WriteOutcome {
         val client = clientOrNull(context) ?: return WriteOutcome(ok = false)
         val prefs = prefs(context)
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
         return try {
+            val previousPlan = loadPlan(prefs, today)
             deleteOwnRecords(client, prefs)
             if (totalSteps <= 0L) {
+                clearPlan(prefs)
                 WriteOutcome(ok = true, written = 0L, readBack = readTodayTotal(context), sessions = 0)
             } else {
-                val zone = ZoneId.systemDefault()
-                val today = LocalDate.now(zone)
                 val dayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
                 val now = Instant.now().toEpochMilli()
                 val planned = HealthSessionPlanner.plan(totalSteps, dayStart, now)
                 if (planned.isEmpty()) {
+                    restorePlan(client, prefs, today, previousPlan)
                     WriteOutcome(ok = false)
                 } else {
                     val records = planned.mapIndexed { index, session ->
@@ -88,8 +93,19 @@ class HealthConnectWriter private constructor() {
                             metadata = Metadata.manualEntry(clientRecordId = clientId(today, index)),
                         )
                     }
-                    val response = client.insertRecords(records)
-                    prefs.edit { putString(KEY_RECORD_IDS, response.recordIdsList.joinToString(",")) }
+                    val response = try {
+                        client.insertRecords(records)
+                    } catch (e: Exception) {
+                        // Old records were already removed: put the last known plan back so a
+                        // transient insert failure does not wipe today's export.
+                        Log.w(TAG, "insertRecords failed; restoring previous plan", e)
+                        restorePlan(client, prefs, today, previousPlan)
+                        throw e
+                    }
+                    prefs.edit {
+                        putString(KEY_RECORD_IDS, response.recordIdsList.joinToString(","))
+                        putString(KEY_LAST_PLAN, encodeHealthPlan(today, planned))
+                    }
                     val readBack = readTodayTotal(context)
                     Log.i(
                         TAG,
@@ -125,8 +141,10 @@ class HealthConnectWriter private constructor() {
     /** Removes every StepsRecord this app has written. */
     suspend fun clearSteps(context: Context): Boolean {
         val client = clientOrNull(context) ?: return false
+        val prefs = prefs(context)
         return try {
-            deleteOwnRecords(client, prefs(context))
+            deleteOwnRecords(client, prefs)
+            clearPlan(prefs)
             true
         } catch (e: Exception) {
             Log.w(TAG, "clearSteps failed", e)
@@ -143,14 +161,44 @@ class HealthConnectWriter private constructor() {
                 for (index in 0 until MAX_SESSIONS) add(clientId(day, index))
             }
         }
-        runCatching {
-            client.deleteRecords(
-                StepsRecord::class,
-                recordIdsList = stored,
-                clientRecordIdsList = clientIds,
-            )
-        }
+        // Let failures propagate: callers must abort before inserting instead of silently
+        // leaving the old records in place (which would double-count) or dropping their ids.
+        client.deleteRecords(
+            StepsRecord::class,
+            recordIdsList = stored,
+            clientRecordIdsList = clientIds,
+        )
         prefs.edit { remove(KEY_RECORD_IDS) }
+    }
+
+    private suspend fun restorePlan(
+        client: HealthConnectClient,
+        prefs: SharedPreferences,
+        day: LocalDate,
+        sessions: List<HealthSessionPlanner.Session>?,
+    ) {
+        if (sessions.isNullOrEmpty()) return
+        runCatching {
+            val records = sessions.mapIndexed { index, session ->
+                StepsRecord(
+                    startTime = Instant.ofEpochMilli(session.startMillis),
+                    startZoneOffset = null,
+                    endTime = Instant.ofEpochMilli(session.endMillis),
+                    endZoneOffset = null,
+                    count = session.count,
+                    metadata = Metadata.manualEntry(clientRecordId = clientId(day, index)),
+                )
+            }
+            val response = client.insertRecords(records)
+            prefs.edit { putString(KEY_RECORD_IDS, response.recordIdsList.joinToString(",")) }
+        }.onFailure { Log.w(TAG, "restore previous plan failed", it) }
+    }
+
+    private fun loadPlan(prefs: SharedPreferences, day: LocalDate): List<HealthSessionPlanner.Session>? =
+        decodeHealthPlan(prefs.getString(KEY_LAST_PLAN, null), day)
+
+    private fun clearPlan(prefs: SharedPreferences) {
+        prefs.edit { remove(KEY_LAST_PLAN) }
     }
 
     private fun clientId(day: LocalDate, index: Int): String = "sporteditor-${day.toEpochDay()}-$index"
@@ -162,6 +210,7 @@ class HealthConnectWriter private constructor() {
         private const val TAG = "SportEditorHealth"
         private const val PREFS_NAME = "sporteditor_health_connect"
         private const val KEY_RECORD_IDS = "hc_step_record_ids"
+        private const val KEY_LAST_PLAN = "hc_step_last_plan"
         private const val MAX_SESSIONS = 32
 
         val instance: HealthConnectWriter by lazy { HealthConnectWriter() }
@@ -179,5 +228,41 @@ class HealthConnectWriter private constructor() {
                 (c.dailyLimit + StepEngine.dailyJitter(c.jitter, epochDay, "health")).toLong()
             }
         }
+    }
+}
+
+/** Serialises the last successfully written plan so a failed re-apply can restore it. */
+internal fun encodeHealthPlan(day: LocalDate, sessions: List<HealthSessionPlanner.Session>): String {
+    val array = JSONArray()
+    for (session in sessions) {
+        array.put(
+            JSONObject()
+                .put("s", session.startMillis)
+                .put("e", session.endMillis)
+                .put("c", session.count),
+        )
+    }
+    return JSONObject().put("day", day.toEpochDay()).put("sessions", array).toString()
+}
+
+/** Parses a stored plan only when it belongs to [day]; malformed or stale data returns null. */
+internal fun decodeHealthPlan(raw: String?, day: LocalDate): List<HealthSessionPlanner.Session>? {
+    if (raw.isNullOrBlank()) return null
+    return try {
+        val root = JSONObject(raw)
+        if (root.optLong("day") != day.toEpochDay()) return null
+        val array = root.optJSONArray("sessions") ?: return null
+        val sessions = ArrayList<HealthSessionPlanner.Session>(array.length())
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            sessions += HealthSessionPlanner.Session(
+                startMillis = item.optLong("s"),
+                endMillis = item.optLong("e"),
+                count = item.optLong("c"),
+            )
+        }
+        sessions.takeIf { it.isNotEmpty() }
+    } catch (e: Exception) {
+        null
     }
 }

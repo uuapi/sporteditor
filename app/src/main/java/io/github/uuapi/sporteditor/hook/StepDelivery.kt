@@ -41,7 +41,12 @@ internal class StepDelivery(
     private val packageName: String,
     private val configProvider: () -> StepConfig,
 ) {
-    private class Subscription(val listener: SensorEventListener, val sensor: Sensor, val handler: Handler?)
+    private class Subscription(
+        val listener: SensorEventListener,
+        val sensor: Sensor,
+        val handler: Handler?,
+        val isMock: Boolean = false,
+    )
 
     private val byListener: MutableMap<SensorEventListener, MutableList<Subscription>> =
         Collections.synchronizedMap(IdentityHashMap())
@@ -72,7 +77,7 @@ internal class StepDelivery(
         override fun run() {
             stepScheduled.set(false)
             val cfg = runCatching { configProvider() }.getOrNull()
-            if (cfg == null || cfg.delivery != DeliveryMode.REPLACE || !hasStepListeners()) {
+            if (cfg == null || !hasStepListeners(cfg.delivery)) {
                 lastCadence = 0
                 scheduleStep(IDLE_STEP_INTERVAL_MS)
                 return
@@ -113,17 +118,16 @@ internal class StepDelivery(
             val cfg = runCatching { configProvider() }.getOrNull()
             if (cfg == null || !hasListeners()) return // register() restarts the loop
             val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            val active = cfg.delivery == DeliveryMode.REPLACE &&
-                cfg.simulate != SimulateMode.OFF &&
+            val active = cfg.simulate != SimulateMode.OFF &&
                 StepEngine.isActive(cfg, hour) &&
-                hasImuListeners()
+                hasImuListeners(cfg.delivery)
             if (active) {
                 val cadence = when {
                     lastCadence > 0 -> lastCadence
                     cfg.cadence > 0 -> cfg.cadence
                     else -> DEFAULT_CADENCE
                 }
-                deliverImu(cadence)
+                deliverImu(cfg.delivery, cadence)
                 scheduleImu(IMU_INTERVAL_MS)
             } else {
                 scheduleImu(IDLE_IMU_INTERVAL_MS)
@@ -138,7 +142,9 @@ internal class StepDelivery(
         }
         synchronized(byListener) {
             val list = byListener.getOrPut(listener) { ArrayList() }
-            if (list.none { it.sensor === sensor }) list.add(Subscription(listener, sensor, handler))
+            if (list.none { it.sensor === sensor }) {
+                list.add(Subscription(listener, sensor, handler, VirtualSensorProvider.isMock(sensor)))
+            }
         }
         scheduleStep(0L)
         if (!imuScheduled.get()) scheduleImu(0L)
@@ -181,20 +187,32 @@ internal class StepDelivery(
 
     fun hasListeners(): Boolean = synchronized(byListener) { byListener.isNotEmpty() }
 
-    private fun hasStepListeners(): Boolean = synchronized(byListener) {
+    /**
+     * In REPLACE mode every step listener is fed synthetically. In REWRITE mode only listeners
+     * attached to a [VirtualSensorProvider] mock are fed, because real sensors still deliver
+     * hardware events (which the REWRITE hook rewrites in place).
+     */
+    private fun syntheticTarget(delivery: DeliveryMode, sub: Subscription): Boolean =
+        delivery == DeliveryMode.REPLACE || sub.isMock
+
+    private fun isStepType(type: Int): Boolean =
+        type == Sensor.TYPE_STEP_COUNTER || type == Sensor.TYPE_STEP_DETECTOR
+
+    private fun isImuType(type: Int): Boolean =
+        type == Sensor.TYPE_ACCELEROMETER ||
+            type == Sensor.TYPE_GYROSCOPE ||
+            type == Sensor.TYPE_ROTATION_VECTOR ||
+            type == Sensor.TYPE_PRESSURE
+
+    private fun hasStepListeners(delivery: DeliveryMode): Boolean = synchronized(byListener) {
         byListener.values.any { subs ->
-            subs.any { it.sensor.type == Sensor.TYPE_STEP_COUNTER || it.sensor.type == Sensor.TYPE_STEP_DETECTOR }
+            subs.any { isStepType(it.sensor.type) && syntheticTarget(delivery, it) }
         }
     }
 
-    private fun hasImuListeners(): Boolean = synchronized(byListener) {
+    private fun hasImuListeners(delivery: DeliveryMode): Boolean = synchronized(byListener) {
         byListener.values.any { subs ->
-            subs.any {
-                it.sensor.type == Sensor.TYPE_ACCELEROMETER ||
-                    it.sensor.type == Sensor.TYPE_GYROSCOPE ||
-                    it.sensor.type == Sensor.TYPE_ROTATION_VECTOR ||
-                    it.sensor.type == Sensor.TYPE_PRESSURE
-            }
+            subs.any { isImuType(it.sensor.type) && syntheticTarget(delivery, it) }
         }
     }
 
@@ -233,7 +251,7 @@ internal class StepDelivery(
             store.save(StepEngine.SYNTH_STATE_KEY, result.state)
         }
         synthLoaded = true
-        deliverStepEvents(result.value)
+        deliverStepEvents(result.value, cfg.delivery)
     }
 
     /**
@@ -274,7 +292,7 @@ internal class StepDelivery(
         return state
     }
 
-    private fun deliverStepEvents(counterValue: Float) {
+    private fun deliverStepEvents(counterValue: Float, delivery: DeliveryMode) {
         val snapshot: List<Subscription>
         synchronized(byListener) { snapshot = byListener.values.flatten() }
         if (snapshot.isEmpty()) return
@@ -283,7 +301,7 @@ internal class StepDelivery(
         // never receives two events for the same step.
         val payloadByListener = IdentityHashMap<SensorEventListener, Subscription>()
         for (sub in snapshot) {
-            if (sub.sensor.type != Sensor.TYPE_STEP_COUNTER && sub.sensor.type != Sensor.TYPE_STEP_DETECTOR) continue
+            if (!isStepType(sub.sensor.type) || !syntheticTarget(delivery, sub)) continue
             val existing = payloadByListener[sub.listener]
             if (existing == null ||
                 (existing.sensor.type != Sensor.TYPE_STEP_COUNTER && sub.sensor.type == Sensor.TYPE_STEP_COUNTER)
@@ -302,11 +320,12 @@ internal class StepDelivery(
         }
     }
 
-    private fun deliverImu(cadence: Int) {
+    private fun deliverImu(delivery: DeliveryMode, cadence: Int) {
         val snapshot: List<Subscription>
         synchronized(byListener) { snapshot = byListener.values.flatten() }
         val now = SystemClock.elapsedRealtimeNanos()
         for (sub in snapshot) {
+            if (!syntheticTarget(delivery, sub)) continue
             when (sub.sensor.type) {
                 Sensor.TYPE_ACCELEROMETER -> postEvent(sub, now, 3, ImuSynth.accel(now, cadence))
                 Sensor.TYPE_GYROSCOPE -> postEvent(sub, now, 3, ImuSynth.gyro(now, cadence))

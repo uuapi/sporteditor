@@ -104,8 +104,11 @@ object StepEngine {
             epochDay = epochDay,
             baselineRaw = raw,
             lastRaw = raw,
-            dayStartReported = raw,
-            lastReported = raw,
+            // REPLACE is an absolute target value, not a delta over the hardware counter: a fresh
+            // stream must start from 0 so the first event can report `m` even when the real
+            // counter is already larger than `m`.
+            dayStartReported = if (cfg.mode == StepMode.REPLACE) 0f else raw,
+            lastReported = if (cfg.mode == StepMode.REPLACE) 0f else raw,
             dailyBudget = 0,
             autoCount = 0,
             elapsedRealtime = elapsedRealtime,
