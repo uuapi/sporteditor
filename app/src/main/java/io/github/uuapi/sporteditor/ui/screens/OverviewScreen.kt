@@ -313,7 +313,7 @@ fun OverviewScreen(
     val quickEntries = remember {
         listOf(
             SettingsCategoryEntry("apps", "目标应用", R.drawable.ic_nav_apps),
-            SettingsCategoryEntry("appearance", "外观皮肤", R.drawable.ic_palette),
+            SettingsCategoryEntry("appearance", "外观", R.drawable.ic_palette),
             SettingsCategoryEntry("tools", "配置工具", R.drawable.ic_code),
             SettingsCategoryEntry("health", "健康同步", R.drawable.ic_qs_tile),
         )
@@ -522,15 +522,15 @@ fun OverviewScreen(
                 }
             }
             item {
-                NoteText("配置读取顺序：libxposed 远程偏好 → Settings.Secure（sporteditor_config，1 秒缓存）→ 内置默认值。下拉可重新推送配置。")
+                NoteText("配置优先从模块服务读取，其次读取本地备份；下拉可重新同步。")
             }
 
-            item { SectionHeader("分布统计") }
+            item { SectionHeader("应用概况") }
             item {
                 GroupCard {
                     GroupBlockColumn(Modifier.padding(18.dp)) {
                             SegmentedTabs(
-                                options = listOf("按 Hook 策略", "按启用状态"),
+                                options = listOf("按策略", "按启用状态"),
                                 selectedIndex = chartMode,
                                 onSelect = { chartMode = it },
                             )
@@ -549,9 +549,9 @@ fun OverviewScreen(
                                 ) {
                                     WaveChart(
                                         label = if (chartMode == 0) {
-                                            "按 Hook 策略统计 · $total 个目标"
+                                            "按策略 · $total 个应用"
                                         } else {
-                                            "按启用状态统计 · $total 个目标"
+                                            "按启用状态 · $total 个应用"
                                         },
                                         value = if (chartMode == 0) {
                                             "${grouped.size} 类策略"
@@ -599,12 +599,12 @@ fun OverviewScreen(
 
             item {
                 if (bound) {
-                    NoteText("已连接 LSPosed 服务：每次修改都会同步到远程偏好，目标应用进程内立即生效。")
+                    NoteText("已连接模块服务：每次修改都会立即同步。")
                 } else {
                     ApkUiNotice(
-                        message = "当前只修改本地配置；在 LSPosed 管理器中启用模块并勾选作用域后会自动同步。",
+                        message = "当前仅修改本地配置；在 LSPosed 中启用模块并勾选作用域后会自动同步。",
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        title = "尚未连接 LSPosed 服务",
+                        title = "尚未连接模块服务",
                         tone = NoticeTone.WARNING,
                     )
                 }
@@ -680,34 +680,24 @@ private fun HeroCard(bound: Boolean, style: ApkUiStyle) {
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         GradientText(
-                            text = if (bound) "模块已连接 LSPosed" else "等待 LSPosed 连接",
+                            text = if (bound) "模块已连接" else "模块未连接",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                         )
                         Spacer(Modifier.height(4.dp))
                         ShimmerText(
                             text = if (bound) {
-                                "步骤配置已同步到远程偏好，目标应用内立即生效。"
+                                "配置已同步，修改会立即生效。"
                             } else {
-                                "先在 LSPosed 中启用本模块并勾选作用域；连接成功后配置会自动推送。"
+                                "请在 LSPosed 中启用本模块并勾选作用域。"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             baseColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(10.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            StatusTag(
-                                text = if (bound) "已连接" else "未连接",
-                                level = if (bound) StatusLevel.OK else StatusLevel.WARN,
-                            )
-                            Pill(
-                                text = style.label,
-                                container = MaterialTheme.colorScheme.secondaryContainer,
-                                content = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
+                        StatusTag(
+                            text = if (bound) "已连接" else "未连接",
+                            level = if (bound) StatusLevel.OK else StatusLevel.WARN,
+                        )
                     }
                 }
             }

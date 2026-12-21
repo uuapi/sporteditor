@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">运动修改器</string>
-    <string name="app_desc">基于 LSPosed 的运动计步改装模块 · apkuikit 四套组件皮肤</string>
-    <string name="xposed_desc">修改目标应用的运动步数：传感器改写 / 接管、活动节律与每日预算、专属 Hook</string>
+    <string name="app_desc">修改目标应用中的运动步数</string>
+    <string name="xposed_desc">修改目标应用的运动步数：传感器改写、活动节律与每日预算</string>
 </resources>

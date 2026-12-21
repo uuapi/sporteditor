@@ -190,7 +190,7 @@ Release 签名（可选）：通过环境变量或 `local.properties` 提供，�
 
 未配置时 Release 包回退为 debug 签名并打印警告，仅用于本地验证。
 
-版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `7 / 1.4.0`（与 `module.prop` 一致）。
+版本号可由 `SPORTEDITOR_VERSION_CODE` / `SPORTEDITOR_VERSION_NAME` 或 `-Psporteditor.versionCode` / `-Psporteditor.versionName` 覆盖；默认 `8 / 1.4.1`（与 `module.prop` 一致）。
 
 ### 远程偏好键
 

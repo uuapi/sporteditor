@@ -52,16 +52,6 @@ fun AboutScreen(contentPadding: PaddingValues) {
                     }
                 },
             ),
-            AboutLink(
-                title = "组件库 apkuikit",
-                summary = "COUI-Kit 17.0.1 · Miuix 0.9.4 · Mochi 0.5.0",
-                icon = R.drawable.ic_code,
-                onClick = {
-                    if (!openExternalUrl(context, "https://github.com/uuapi/apkuikit")) {
-                        toast.error("没有可用的浏览器")
-                    }
-                },
-            ),
         )
     }
 
@@ -69,7 +59,7 @@ fun AboutScreen(contentPadding: PaddingValues) {
         appName = "运动修改器",
         version = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · GPL-3.0",
         modifier = Modifier.fillMaxSize(),
-        description = "基于 LSPosed libxposed API 102 的计步改装模块。设置界面由 apkuikit 0.11.0 的四套组件皮肤驱动：COUI、MIUIX、Mochi 与 Material 3。",
+        description = "修改目标应用中的运动步数。",
         icon = { iconModifier ->
             Image(
                 painter = painterResource(R.drawable.ic_launcher),
@@ -87,15 +77,8 @@ fun AboutScreen(contentPadding: PaddingValues) {
         ConfirmDialog(
             visible = true,
             title = "开源许可",
-            message = "运动修改器以 GPL-3.0 发布。\n\n" +
-                "界面组件：\n" +
-                "• ApkUiKit 0.11.0 — GPL-3.0\n" +
-                "• COUI-Kit 17.0.1 — MPL-2.0\n" +
-                "• Miuix 0.9.4 — Apache-2.0\n" +
-                "• Mochi Compose 0.5.0 — Apache-2.0\n" +
-                "• MaterialKolor 5.0.1 / Liquid 1.1.1 — Apache-2.0\n" +
-                "• libxposed API 102 — Apache-2.0\n\n" +
-                "完整归属见仓库 NOTICE 文件。",
+            message = "运动修改器以 GPL-3.0 发布。\n" +
+                "界面组件来自 ApkUiKit 等项目，完整归属见仓库 NOTICE 文件。",
             confirmLabel = "知道了",
             dismissLabel = "关闭",
             onConfirm = { showLicenses = false },

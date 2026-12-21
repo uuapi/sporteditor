@@ -107,24 +107,16 @@ private val guideSteps = listOf(
         icon = R.drawable.ic_nav_status,
         title = "欢迎使用运动修改器",
         lines = listOf(
-            "基于 LSPosed libxposed API 102 的计步改装模块，支持 31 个目标应用。",
-            "在 LSPosed 管理器中启用模块并勾选作用域；目标应用默认关闭，需在应用页或概览页开启。",
+            "修改目标应用中的运动步数，默认关闭。",
+            "请先在 LSPosed 中启用模块并勾选作用域。",
         ),
     ),
     GuideStep(
         icon = R.drawable.ic_nav_apps,
-        title = "四类 Hook 策略",
+        title = "配置步数",
         lines = listOf(
-            "传感器改写 / 接管：按活动节律与每日预算改写或合成计步与 IMU 事件。",
-            "微信计步文件、支付宝计步 SDK 及悦动圈 / 华为 / OPPO 专属 Hook。",
-        ),
-    ),
-    GuideStep(
-        icon = R.drawable.ic_palette,
-        title = "四套组件皮肤 · apkuikit",
-        lines = listOf(
-            "COUI（ColorOS）、MIUIX（HyperOS）、Mochi（iOS 26 液态玻璃）与 Material 3 一键切换。",
-            "应用页为自适应列表 / 详情双栏，概览页带聚光主卡、活动节律动效与工具面板。",
+            "在应用页开启目标应用，设置步数模式、每日预算与活动节律。",
+            "概览页可调整默认参数，并同步到 Health Connect 或导入导出配置。",
         ),
     ),
 )
@@ -220,7 +212,7 @@ private fun SportEditorRoot(repo: SettingsRepository, serviceConnected: Boolean)
         when {
             tab == 0 -> {
                 title = "运动修改器"
-                subtitle = "LSPosed 模块 · 四套组件皮肤"
+                subtitle = "步数修改模块"
                 onBack = null
             }
             tab == 1 -> {
@@ -231,18 +223,18 @@ private fun SportEditorRoot(repo: SettingsRepository, serviceConnected: Boolean)
                     onBack = { selectedPackage = null }
                 } else {
                     title = "目标应用"
-                    subtitle = "支持 ${TargetCatalog.all.size} 个应用 · 点击配置单个应用"
+                    subtitle = "共 ${TargetCatalog.all.size} 个应用"
                     onBack = null
                 }
             }
             showAbout -> {
                 title = "关于"
-                subtitle = "源码来源、组件致谢与许可"
+                subtitle = "版本与开源许可"
                 onBack = { showAbout = false }
             }
             else -> {
                 title = "外观"
-                subtitle = "${AppearancePrefs.supportedSkins.size} 套组件皮肤 · apkuikit 配色管线"
+                subtitle = "界面与配色"
                 onBack = null
             }
         }

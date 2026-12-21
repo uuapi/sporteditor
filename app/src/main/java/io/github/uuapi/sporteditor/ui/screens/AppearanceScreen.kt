@@ -20,7 +20,6 @@ import com.uuapi.apkuikit.ApkUiAvatar
 import com.uuapi.apkuikit.FolkDropdownRow
 import com.uuapi.apkuikit.GroupCard
 import com.uuapi.apkuikit.KeyColorSwatch
-import com.uuapi.apkuikit.NoteText
 import com.uuapi.apkuikit.PageColumn
 import com.uuapi.apkuikit.Pill
 import com.uuapi.apkuikit.RowDivider
@@ -30,6 +29,7 @@ import com.uuapi.apkuikit.SectionHeader
 import com.uuapi.apkuikit.SettingsActionRow
 import com.uuapi.apkuikit.SettingsSwitchRow
 import com.uuapi.apkuikit.motion.MovingBorderBox
+import com.uuapi.apkuikit.theme.ApkUiStyle
 import com.uuapi.apkuikit.theme.AppearanceSettings
 import com.uuapi.apkuikit.theme.ColorMode
 import com.uuapi.apkuikit.theme.ColorSpecOption
@@ -41,6 +41,36 @@ import com.uuapi.apkuikit.theme.styleShapeLg
 import io.github.uuapi.sporteditor.BuildConfig
 import io.github.uuapi.sporteditor.R
 import io.github.uuapi.sporteditor.ui.AppearancePrefs
+
+private fun skinName(style: ApkUiStyle): String = when (style) {
+    ApkUiStyle.COUI -> "ColorOS 风格"
+    ApkUiStyle.MIUIX -> "HyperOS 风格"
+    ApkUiStyle.MOCHI -> "液态玻璃"
+    ApkUiStyle.MATERIAL -> "原生风格"
+}
+
+private fun paletteName(option: PaletteStyleOption): String = when (option) {
+    PaletteStyleOption.TONAL_SPOT -> "柔和"
+    PaletteStyleOption.NEUTRAL -> "中性"
+    PaletteStyleOption.VIBRANT -> "鲜明"
+    PaletteStyleOption.EXPRESSIVE -> "活泼"
+    PaletteStyleOption.RAINBOW -> "彩虹"
+    PaletteStyleOption.FRUIT_SALAD -> "撞色"
+    PaletteStyleOption.MONOCHROME -> "单色"
+    PaletteStyleOption.FIDELITY -> "原色"
+    PaletteStyleOption.CONTENT -> "均衡"
+}
+
+private fun specName(option: ColorSpecOption): String = when (option) {
+    ColorSpecOption.SPEC_2021 -> "经典"
+    ColorSpecOption.SPEC_2025 -> "新版"
+}
+
+private fun contrastName(option: ContrastOption): String = when (option) {
+    ContrastOption.STANDARD -> "标准"
+    ContrastOption.MEDIUM -> "中等"
+    ContrastOption.HIGH -> "高"
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -56,7 +86,6 @@ fun AppearanceScreen(
     val style = LocalApkUiStyle.current
 
     PageColumn(Modifier.fillMaxSize()) {
-        // Live summary card framed by apkuikit's animated MovingBorderBox.
         item {
             MovingBorderBox(
                 modifier = Modifier
@@ -69,11 +98,11 @@ fun AppearanceScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        ApkUiAvatar(name = appearance.apkUiStyle.label, size = 44.dp)
+                        ApkUiAvatar(name = skinName(appearance.apkUiStyle), size = 44.dp)
                         Column(Modifier.weight(1f)) {
-                            RowTitle("当前外观 · ${appearance.apkUiStyle.label}")
+                            RowTitle("当前外观")
                             Spacer(Modifier.height(2.dp))
-                            RowSummary(appearance.apkUiStyle.description, small = true)
+                            RowSummary(skinName(appearance.apkUiStyle), small = true)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -87,12 +116,12 @@ fun AppearanceScreen(
                             content = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         Pill(
-                            text = appearance.paletteStyle.label,
+                            text = paletteName(appearance.paletteStyle),
                             container = MaterialTheme.colorScheme.surfaceContainerHighest,
                             content = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Pill(
-                            text = stringResource(appearance.contrast.labelRes),
+                            text = contrastName(appearance.contrast),
                             container = MaterialTheme.colorScheme.surfaceContainerHighest,
                             content = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -108,27 +137,22 @@ fun AppearanceScreen(
             }
         }
 
-        item { SectionHeader("皮肤与配色") }
+        item { SectionHeader("界面风格") }
         item {
             GroupCard {
                 FolkDropdownRow(
-                    title = "皮肤",
-                    value = appearance.apkUiStyle.label,
-                    summary = appearance.apkUiStyle.description,
+                    title = "界面风格",
+                    value = skinName(appearance.apkUiStyle),
                     icon = R.drawable.ic_palette,
-                    options = skins.map { it.label },
+                    options = skins.map { skinName(it) },
                     selectedIndex = selectedSkinIndex,
                     onSelect = { onAppearanceChange(appearance.copy(apkUiStyle = skins[it])) },
                 )
                 RowDivider()
                 FolkDropdownRow(
-                    title = "配色模式",
+                    title = "深浅色",
                     value = stringResource(appearance.colorMode.labelRes),
-                    summary = if (appearance.colorMode.monet) {
-                        "从系统壁纸取色" + if (appearance.colorMode.followsSystem) "并跟随系统深浅色" else ""
-                    } else {
-                        "用主色种子生成整套配色"
-                    },
+                    summary = if (appearance.colorMode.monet) "从壁纸取色" else "手动指定深浅色",
                     icon = R.drawable.ic_brightness,
                     options = ColorMode.entries.map { stringResource(it.labelRes) },
                     selectedIndex = appearance.colorMode.ordinal,
@@ -137,7 +161,7 @@ fun AppearanceScreen(
             }
         }
 
-        item { SectionHeader("主色种子") }
+        item { SectionHeader("主色") }
         item {
             GroupCard {
                 GroupBlock(Modifier.padding(16.dp)) {
@@ -157,50 +181,49 @@ fun AppearanceScreen(
             }
         }
 
-        item { SectionHeader("调色板") }
+        item { SectionHeader("色彩") }
         item {
             GroupCard {
                 FolkDropdownRow(
-                    title = "调色板样式",
-                    value = appearance.paletteStyle.label,
-                    summary = stringResource(appearance.paletteStyle.descriptionRes),
+                    title = "色彩风格",
+                    value = paletteName(appearance.paletteStyle),
+                    summary = appearance.paletteStyle.description,
                     icon = R.drawable.ic_palette,
-                    options = PaletteStyleOption.entries.map { it.label },
+                    options = PaletteStyleOption.entries.map { paletteName(it) },
                     selectedIndex = appearance.paletteStyle.ordinal,
                     onSelect = { onAppearanceChange(appearance.copy(paletteStyle = PaletteStyleOption.entries[it])) },
                 )
                 RowDivider()
                 FolkDropdownRow(
-                    title = "颜色规格",
-                    value = stringResource(appearance.colorSpec.labelRes),
+                    title = "配色规范",
+                    value = specName(appearance.colorSpec),
                     summary = if (appearance.colorSpec == ColorSpecOption.SPEC_2025 && !appearance.paletteStyle.supportsSpec2025) {
-                        "M3e 2025 仅支持 TonalSpot / Neutral / Vibrant / Expressive；当前样式会自动回退到 MD3 2021"
+                        "当前色彩风格不支持新版，会自动回退到经典"
                     } else {
-                        stringResource(appearance.colorSpec.descriptionRes)
+                        null
                     },
-                    options = ColorSpecOption.entries.map { stringResource(it.labelRes) },
+                    options = ColorSpecOption.entries.map { specName(it) },
                     selectedIndex = appearance.colorSpec.ordinal,
                     onSelect = { onAppearanceChange(appearance.copy(colorSpec = ColorSpecOption.entries[it])) },
                 )
                 RowDivider()
                 FolkDropdownRow(
                     title = "对比度",
-                    value = stringResource(appearance.contrast.labelRes),
-                    summary = "对比度越高，文字与控件的明暗差越大",
-                    options = ContrastOption.entries.map { stringResource(it.labelRes) },
+                    value = contrastName(appearance.contrast),
+                    options = ContrastOption.entries.map { contrastName(it) },
                     selectedIndex = appearance.contrast.ordinal,
                     onSelect = { onAppearanceChange(appearance.copy(contrast = ContrastOption.entries[it])) },
                 )
             }
         }
 
-        item { SectionHeader("悬浮底栏") }
+        item { SectionHeader("底栏") }
         item {
             GroupCard {
                 SettingsSwitchRow(
                     icon = R.drawable.ic_dashboard,
-                    title = "磨砂玻璃底栏",
-                    summary = "默认是干净实底胶囊；开启后叠加玻璃 / Liquid 实时模糊（Android 13+）",
+                    title = "磨砂底栏",
+                    summary = "开启后底栏使用实时模糊（Android 13+）",
                     checked = frosted,
                     onChange = onFrostedChange,
                 )
@@ -213,14 +236,11 @@ fun AppearanceScreen(
                 SettingsActionRow(
                     icon = R.drawable.ic_level_info,
                     title = "关于运动修改器",
-                    summary = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 源码来源、组件致谢与许可",
+                    summary = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 版本与开源许可",
                     trailingIcon = R.drawable.ic_chevron_right,
                     onClick = onOpenAbout,
                 )
             }
-        }
-        item {
-            NoteText("四套皮肤都接入 apkuikit 的真实组件库；切换皮肤只改变组件体系与配色，不会丢失当前页签、弹层与滚动位置。")
         }
         item { Spacer(Modifier.height(12.dp)) }
     }
